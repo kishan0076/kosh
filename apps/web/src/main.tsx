@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import "./index.css";
 import { initTheme } from "@/lib/theme";
 import { isNative } from "@/lib/native";
+import { installNativeApiAuth } from "@/lib/apiAuth";
 import { lazyPage, preloadPages } from "@/lib/lazyPage";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/layout/AppShell";
@@ -42,6 +43,8 @@ const Registry = lazyPage(() => import("@/pages/Registry").then((m) => m.Registr
 const Admin = lazyPage(() => import("@/pages/Admin").then((m) => m.Admin));
 
 initTheme();
+// Native app: send the stored session token with every API request, as the cookie does on the web.
+installNativeApiAuth();
 
 // Most-visited first, so the pages a user is likeliest to open next are warm soonest.
 preloadPages([Skills, Prompts, SearchPage, Collections, Settings, Packs, Digest, Trash, SkillEditor, Registry, Security, Automations, Bulk, GithubV2, DriveV2, Drive, Vault, Admin, Share]);
