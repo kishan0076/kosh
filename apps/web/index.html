@@ -3,8 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0F1626" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)" />
+    <!-- Must equal --bg in index.css (light #f5f6f9 / dark #0b1120) so the browser bar, the native status
+         bar and the boot shell all match the page — any mismatch shows as a color jump on launch. -->
+    <meta name="theme-color" content="#0B1120" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F6F9" media="(prefers-color-scheme: light)" />
     <meta name="description" content="Kosh — a treasury for your links, repos, skills, prompts and files. One curated library for your AI toolbox." />
     <title>Kosh — your AI toolbox, curated</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M11 8v16M11 16l8-8M11 16l8 8' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
@@ -29,9 +31,9 @@
            React's createRoot replaces #root's contents on mount. Colors mirror index.css :root and the
            theme-color metas above (this is the bootstrap layer, kept out of the tokenized React UI). -->
       <style>
-        #boot { position: fixed; inset: 0; background: #f5f6f8; }
-        html.dark #boot { background: #0f1626; }
-        #boot-bar { height: 64px; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid rgba(15, 22, 38, 0.08); }
+        #boot { position: fixed; inset: 0; background: #f5f6f9; }
+        html.dark #boot { background: #0b1120; }
+        #boot-bar { height: calc(64px + env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; display: flex; align-items: center; padding-left: 20px; padding-right: 20px; border-bottom: 1px solid rgba(15, 22, 38, 0.08); }
         html.dark #boot-bar { border-color: rgba(255, 255, 255, 0.07); }
         #boot-logo { width: 32px; height: 32px; border-radius: 8px; background: #4f46e5; }
         #boot-track { height: 2px; overflow: hidden; }

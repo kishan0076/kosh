@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { syncSystemBars } from "./native";
 
 export type ThemeChoice = "light" | "dark" | "system";
 const KEY = "kosh.theme";
@@ -25,8 +26,10 @@ export function resolvedTheme(choice: ThemeChoice): "light" | "dark" {
 function apply(choice: ThemeChoice) {
   const dark = resolvedTheme(choice) === "dark";
   document.documentElement.classList.toggle("dark", dark);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#0b1120" : "#f5f6f9");
+  // index.html ships one theme-color meta per scheme (media-scoped); an explicit app theme overrides both,
+  // or a browser on a light OS keeps painting the light bar over a dark app.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", dark ? "#0b1120" : "#f5f6f9"));
+  syncSystemBars(dark); // native Android status/navigation bars follow the app theme, not just the OS
 }
 
 export function setTheme(choice: ThemeChoice) {

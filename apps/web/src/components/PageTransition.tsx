@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
+import { PageSkeleton, skeletonFor } from "./PageSkeleton";
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/cn";
 import { pageVariants } from "@/lib/motion";
@@ -27,7 +29,9 @@ export function PageTransition({ className }: { className?: string }) {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div key={key} variants={pageVariants} initial="hidden" animate="show" exit="exit" className={cn("min-h-full", className)}>
-        {outlet}
+        {/* Lazy-loaded pages (see main.tsx) show the same route-shaped skeleton as the first hydrate while
+            their chunk loads, so a first visit looks like where it's going instead of a blank frame. */}
+        <Suspense fallback={<PageSkeleton variant={skeletonFor(pathname)} />}>{outlet}</Suspense>
       </motion.div>
     </AnimatePresence>
   );

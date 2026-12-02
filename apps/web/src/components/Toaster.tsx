@@ -46,7 +46,7 @@ export function Toaster() {
   const topAnchored = phone && typeof document !== "undefined" && document.documentElement.hasAttribute("data-sheet-open");
 
   return (
-    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--bottom-stack,0px))] left-1/2 z-[70] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2 pb-safe [[data-sheet-open]_&]:bottom-auto [[data-sheet-open]_&]:top-[calc(var(--safe-top)+4.5rem)] sm:left-auto sm:right-4 sm:translate-x-0 sm:[[data-sheet-open]_&]:top-auto sm:[[data-sheet-open]_&]:bottom-4">
+    <div className="pointer-events-none fixed bottom-[calc(1rem+var(--bottom-stack,0px)+var(--tabbar-h,0px))] left-1/2 z-[70] flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2 pb-safe [html[data-tabbar]:not([data-typing])_&]:pb-0 [[data-sheet-open]_&]:bottom-auto [[data-sheet-open]_&]:top-[calc(var(--safe-top)+4.5rem)] sm:left-auto sm:right-4 sm:translate-x-0 sm:[[data-sheet-open]_&]:top-auto sm:[[data-sheet-open]_&]:bottom-4">
       <AnimatePresence>
         {toasts.map((t) => {
           const Icon = TONE_ICON[t.tone ?? "default"];

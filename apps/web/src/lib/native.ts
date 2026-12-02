@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { Browser } from "@capacitor/browser";
 import { App } from "@capacitor/app";
@@ -67,6 +67,38 @@ export async function closeExternal(): Promise<void> {
   } catch {
     /* not open */
   }
+}
+
+/* ── System bars (Android) ──────────────────────────────────────────────────────
+ * The Android app draws edge-to-edge and paints the status/navigation bar areas itself (MainActivity +
+ * SystemUiPlugin). The native side starts from the OS light/dark setting; this keeps the bars in step with
+ * the app's own theme choice (Settings → Appearance can differ from the OS). Missing plugin (an older APK)
+ * → the call rejects and is ignored. Colors must equal --bg in index.css. */
+interface SystemUiPlugin {
+  setTheme(options: { dark: boolean; color: string }): Promise<void>;
+}
+const SystemUi = registerPlugin<SystemUiPlugin>("SystemUi");
+
+export function syncSystemBars(dark: boolean): void {
+  if (nativePlatform !== "android") return;
+  SystemUi.setTheme({ dark, color: dark ? "#0B1120" : "#F5F6F9" }).catch(() => {});
+}
+
+/** Android hardware/gesture Back. Registering a listener replaces Capacitor's default (WebView history,
+ *  else exit), so the handler owns the whole decision. Returns an unsubscribe. No-op elsewhere. */
+export function onBackButton(handler: (canGoBack: boolean) => void): () => void {
+  if (nativePlatform !== "android") return () => {};
+  const sub = App.addListener("backButton", (e) => handler(e.canGoBack));
+  return () => {
+    void sub.then((s) => s.remove());
+  };
+}
+
+/** Send the app to the background (Android's behaviour for Back on a root screen) — state is kept, so
+ *  reopening resumes instantly instead of cold-starting. */
+export function minimizeApp(): void {
+  if (nativePlatform !== "android") return;
+  App.minimizeApp().catch(() => {});
 }
 
 /** Listen for kosh://… deep links (OAuth returns). Returns an unsubscribe. No-op on the web.

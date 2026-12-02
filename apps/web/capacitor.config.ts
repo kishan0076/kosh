@@ -40,6 +40,9 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: insecureApi,
+    // MainActivity handles edge-to-edge itself (system bars, display cutout AND the keyboard, with
+    // theme-coloured bars). Capacitor's own margin adjustment would double up, so keep it off.
+    adjustMarginsForEdgeToEdge: "disable",
   },
   ios: {
     contentInset: "automatic",

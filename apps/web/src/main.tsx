@@ -1,41 +1,50 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "motion/react";
 import "./index.css";
 import { initTheme } from "@/lib/theme";
 import { isNative } from "@/lib/native";
+import { lazyPage, preloadPages } from "@/lib/lazyPage";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/layout/AppShell";
+// Everyday screens ship in the main chunk (instant on launch and on the bottom tabs)…
 import { Home } from "@/pages/Home";
 import { Library } from "@/pages/Library";
-import { Skills } from "@/pages/Skills";
-import { SkillEditor } from "@/components/skills/SkillEditor";
 import { ItemPage } from "@/pages/ItemPage";
-import { GithubV2 } from "@/pages/GithubV2";
-import { Drive } from "@/pages/Drive";
-import { DriveV2 } from "@/pages/DriveV2";
-import { Vault } from "@/pages/Vault";
-import { Prompts } from "@/pages/Prompts";
 import { Inbox } from "@/pages/Inbox";
-import { Trash } from "@/pages/Trash";
-import { Collections, CollectionDetail } from "@/pages/Collections";
-import { Packs, PackDetail } from "@/pages/Packs";
-import { PublicPack } from "@/pages/PublicPack";
-import { PublicCollection } from "@/pages/PublicCollection";
-import { Settings } from "@/pages/Settings";
-import { Share } from "@/pages/Share";
 import { Add } from "@/pages/Add";
-import { SearchPage } from "@/pages/Search";
-import { Digest } from "@/pages/Digest";
-import { Automations } from "@/pages/Automations";
-import { Security } from "@/pages/Security";
-import { Bulk } from "@/pages/Bulk";
-import { Registry } from "@/pages/Registry";
-import { Admin } from "@/pages/Admin";
 import { NotFound } from "@/pages/NotFound";
 
+// …everything else loads on first visit (behind the route-shaped skeleton) and is warmed when idle.
+const Skills = lazyPage(() => import("@/pages/Skills").then((m) => m.Skills));
+const SkillEditor = lazyPage(() => import("@/components/skills/SkillEditor").then((m) => m.SkillEditor));
+const GithubV2 = lazyPage(() => import("@/pages/GithubV2").then((m) => m.GithubV2));
+const Drive = lazyPage(() => import("@/pages/Drive").then((m) => m.Drive));
+const DriveV2 = lazyPage(() => import("@/pages/DriveV2").then((m) => m.DriveV2));
+const Vault = lazyPage(() => import("@/pages/Vault").then((m) => m.Vault));
+const Prompts = lazyPage(() => import("@/pages/Prompts").then((m) => m.Prompts));
+const Trash = lazyPage(() => import("@/pages/Trash").then((m) => m.Trash));
+const Collections = lazyPage(() => import("@/pages/Collections").then((m) => m.Collections));
+const CollectionDetail = lazyPage(() => import("@/pages/Collections").then((m) => m.CollectionDetail));
+const Packs = lazyPage(() => import("@/pages/Packs").then((m) => m.Packs));
+const PackDetail = lazyPage(() => import("@/pages/Packs").then((m) => m.PackDetail));
+const PublicPack = lazyPage(() => import("@/pages/PublicPack").then((m) => m.PublicPack));
+const PublicCollection = lazyPage(() => import("@/pages/PublicCollection").then((m) => m.PublicCollection));
+const Settings = lazyPage(() => import("@/pages/Settings").then((m) => m.Settings));
+const Share = lazyPage(() => import("@/pages/Share").then((m) => m.Share));
+const SearchPage = lazyPage(() => import("@/pages/Search").then((m) => m.SearchPage));
+const Digest = lazyPage(() => import("@/pages/Digest").then((m) => m.Digest));
+const Automations = lazyPage(() => import("@/pages/Automations").then((m) => m.Automations));
+const Security = lazyPage(() => import("@/pages/Security").then((m) => m.Security));
+const Bulk = lazyPage(() => import("@/pages/Bulk").then((m) => m.Bulk));
+const Registry = lazyPage(() => import("@/pages/Registry").then((m) => m.Registry));
+const Admin = lazyPage(() => import("@/pages/Admin").then((m) => m.Admin));
+
 initTheme();
+
+// Most-visited first, so the pages a user is likeliest to open next are warm soonest.
+preloadPages([Skills, Prompts, SearchPage, Collections, Settings, Packs, Digest, Trash, SkillEditor, Registry, Security, Automations, Bulk, GithubV2, DriveV2, Drive, Vault, Admin, Share]);
 
 // Register the PWA service worker (share target, installability, light offline shell). Not inside the
 // native app: the bundle is served from a custom scheme where service workers aren't supported (iOS).
@@ -55,8 +64,9 @@ createRoot(document.getElementById("root")!).render(
       <ErrorBoundary>
       <Routes>
         {/* Public, unauthenticated pack view — outside AppShell so it renders without login. */}
-        <Route path="/p/:slug" element={<PublicPack />} />
-        <Route path="/c/:slug" element={<PublicCollection />} />
+        {/* Outside AppShell (and its page Suspense), so each lazy public page brings its own boundary. */}
+        <Route path="/p/:slug" element={<Suspense fallback={null}><PublicPack /></Suspense>} />
+        <Route path="/c/:slug" element={<Suspense fallback={null}><PublicCollection /></Suspense>} />
         <Route element={<AppShell />}>
           <Route index element={<Home />} />
           <Route path="add" element={<Add />} />
