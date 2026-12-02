@@ -6,7 +6,8 @@ import { useData } from "@/data/store";
 import { useUi } from "@/data/ui";
 import { cn } from "@/lib/cn";
 import { EmptyState, PageHeader, SectionCard } from "@/components/common";
-import { Button, Input, Spinner } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
+import { SkeletonCard, SkeletonText } from "@/components/PageSkeleton";
 import { Modal, SelectMenu } from "@/components/overlays";
 import { Markdown } from "@/components/markdown";
 
@@ -84,7 +85,9 @@ export function Registry() {
 
       <div className="mt-4">
         {all === null ? (
-          <div className="grid place-items-center py-16"><Spinner size={20} className="text-muted" /></div>
+          <div role="status" aria-busy="true" aria-label="Loading skills" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }, (_, i) => <SkeletonCard key={i} height="h-[176px]" />)}
+          </div>
         ) : shown.length === 0 ? (
           <SectionCard>
             <EmptyState
@@ -190,7 +193,10 @@ function ReviewModal({ entry, onClose, onInstalled }: { entry: RegistryEntry; on
         {loadErr ? (
           <div className="text-[13px] text-danger">{loadErr}</div>
         ) : !detail ? (
-          <div className="grid place-items-center py-10"><Spinner size={18} className="text-muted" /></div>
+          <div role="status" aria-busy="true" aria-label="Loading skill" className="space-y-4">
+            <SkeletonText lines={2} />
+            <SkeletonText lines={6} />
+          </div>
         ) : (
           <>
             {/* scan findings — the security gate */}

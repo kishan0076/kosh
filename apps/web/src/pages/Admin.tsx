@@ -4,8 +4,9 @@ import { isValidEmail, passwordProblem } from "@kosh/shared";
 import { api, type AdminUserRow } from "@/data/api";
 import { useData } from "@/data/store";
 import { useUi } from "@/data/ui";
-import { Button, Input, Badge, Divider, Spinner } from "@/components/ui";
+import { Button, Input, Badge, Divider, Skeleton, Spinner } from "@/components/ui";
 import { SelectMenu, Modal } from "@/components/overlays";
+import { cn } from "@/lib/cn";
 
 /** Admin-only Users management: list every account, create one, change roles, enable/disable, delete. */
 export function Admin() {
@@ -138,8 +139,16 @@ export function Admin() {
       {/* User list */}
       {error && <div className="mb-4 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</div>}
       {users === null && !error && (
-        <div className="flex items-center gap-2 py-10 text-muted">
-          <Spinner /> Loading users…
+        <div role="status" aria-busy="true" aria-label="Loading users" className="rounded-xl border border-border bg-surface">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={cn("flex items-center gap-3 px-4 py-3", i > 0 && "border-t border-border")}>
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-2/5" />
+                <Skeleton className="h-3 w-3/5" />
+              </div>
+              <Skeleton className="h-8 w-20 rounded-[var(--radius-control)]" />
+            </div>
+          ))}
         </div>
       )}
       {users && (
