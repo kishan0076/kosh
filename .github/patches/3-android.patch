@@ -1,0 +1,393 @@
+diff --git a/apps/web/android/app/build.gradle b/apps/web/android/app/build.gradle
+index f3ee3bc..8932d97 100644
+--- a/apps/web/android/app/build.gradle
++++ b/apps/web/android/app/build.gradle
+@@ -2,2 +2,14 @@ apply plugin: 'com.android.application'
+
++// CI (.github/workflows/android.yml) passes the run number so every APK installs as an update over the
++// last one; local builds fall back to 1 / "1.0".
++def envVersionCode = System.getenv("KOSH_VERSION_CODE")
++def envVersionName = System.getenv("KOSH_VERSION_NAME")
++// Signing (all optional, all from the environment — no key material lives in the repo):
++//   KOSH_DEBUG_KEYSTORE  — a persistent debug key, so successive debug APKs share one signature and
++//                          install over each other (CI keeps one between runs).
++//   KOSH_KEYSTORE_FILE + KOSH_KEYSTORE_PASSWORD / KOSH_KEY_ALIAS / KOSH_KEY_PASSWORD — a real release key
++//                          (repository secrets in CI); when present the release build type is signed with it.
++def debugKeystore = System.getenv("KOSH_DEBUG_KEYSTORE")
++def releaseKeystore = System.getenv("KOSH_KEYSTORE_FILE")
++
+ android {
+@@ -9,4 +21,4 @@ android {
+         targetSdkVersion rootProject.ext.targetSdkVersion
+-        versionCode 1
+-        versionName "1.0"
++        versionCode envVersionCode ? envVersionCode.toInteger() : 1
++        versionName envVersionName ?: "1.0"
+         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+@@ -18,2 +30,20 @@ android {
+     }
++    signingConfigs {
++        debug {
++            if (debugKeystore) {
++                storeFile file(debugKeystore)
++                storePassword "android"
++                keyAlias "androiddebugkey"
++                keyPassword "android"
++            }
++        }
++        release {
++            if (releaseKeystore) {
++                storeFile file(releaseKeystore)
++                storePassword System.getenv("KOSH_KEYSTORE_PASSWORD")
++                keyAlias System.getenv("KOSH_KEY_ALIAS")
++                keyPassword System.getenv("KOSH_KEY_PASSWORD")
++            }
++        }
++    }
+     buildTypes {
+@@ -22,2 +52,5 @@ android {
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            if (releaseKeystore) {
++                signingConfig signingConfigs.release
++            }
+         }
+diff --git a/apps/web/android/app/src/main/AndroidManifest.xml b/apps/web/android/app/src/main/AndroidManifest.xml
+index e7ebb5f..151a729 100644
+--- a/apps/web/android/app/src/main/AndroidManifest.xml
++++ b/apps/web/android/app/src/main/AndroidManifest.xml
+@@ -17,2 +17,3 @@
+             android:launchMode="singleTask"
++            android:windowSoftInputMode="adjustResize"
+             android:exported="true">
+diff --git a/apps/web/android/app/src/main/java/com/kosh/app/MainActivity.java b/apps/web/android/app/src/main/java/com/kosh/app/MainActivity.java
+index 4375c0b..c88eb05 100644
+--- a/apps/web/android/app/src/main/java/com/kosh/app/MainActivity.java
++++ b/apps/web/android/app/src/main/java/com/kosh/app/MainActivity.java
+@@ -2,4 +2,144 @@ package com.kosh.app;
+
++import android.content.res.Configuration;
++import android.graphics.Color;
++import android.os.Build;
++import android.os.Bundle;
++import android.os.SystemClock;
++import android.view.View;
++import android.view.ViewGroup;
++import android.view.Window;
++import android.webkit.WebView;
++
++import androidx.core.graphics.Insets;
++import androidx.core.splashscreen.SplashScreen;
++import androidx.core.view.ViewCompat;
++import androidx.core.view.WindowCompat;
++import androidx.core.view.WindowInsetsCompat;
++import androidx.core.view.WindowInsetsControllerCompat;
++
++import com.getcapacitor.Bridge;
+ import com.getcapacitor.BridgeActivity;
++import com.getcapacitor.WebViewListener;
++
++/**
++ * Kosh's native shell — Capacitor's BridgeActivity plus three things a WebView app needs to feel native:
++ *
++ * 1. Edge-to-edge done right. Android 15+ forces apps targeting SDK 35 to draw under the status and
++ *    navigation bars, and Capacitor 7 leaves its WebView underneath them by default — so the app's top bar
++ *    hid behind the clock and the bottom tab bar behind the gesture bar. We go edge-to-edge on every
++ *    version (consistent behaviour) and keep the WebView inside the safe area with margins from the window
++ *    insets: system bars, display cutout, and the on-screen keyboard (so a focused field is never covered).
++ * 2. Bars that match the app. The strips behind the transparent bars are painted in the app's own
++ *    background colour with light/dark icons to suit. We start from the OS night mode; the web app then
++ *    reports its real theme through {@link SystemUiPlugin} (Settings → Appearance can differ from the OS).
++ * 3. No flashes on launch. The branded splash stays up until the web bundle has loaded (capped), and the
++ *    WebView starts on the theme colour instead of white.
++ */
++public class MainActivity extends BridgeActivity {
++
++    /** --bg in apps/web/src/index.css — keep these in sync (also res/values*\/colors.xml). */
++    static final int LIGHT_BG = 0xFFF5F6F9;
++    static final int DARK_BG = 0xFF0B1120;
++
++    /** Never hold the splash longer than this, even if the page load stalls. */
++    private static final long SPLASH_MAX_MS = 2500;
++
++    private volatile boolean webReady = false;
++
++    @Override
++    protected void onCreate(Bundle savedInstanceState) {
++        SplashScreen splash = SplashScreen.installSplashScreen(this);
++        registerPlugin(SystemUiPlugin.class);
++        super.onCreate(savedInstanceState);
++
++        final long started = SystemClock.uptimeMillis();
++        splash.setKeepOnScreenCondition(() -> !webReady && SystemClock.uptimeMillis() - started < SPLASH_MAX_MS);
++
++        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
++        boolean dark = isSystemDark();
++        applySystemBars(dark ? DARK_BG : LIGHT_BG, dark);
++
++        Bridge bridge = getBridge();
++        if (bridge == null || bridge.getWebView() == null) {
++            webReady = true; // no WebView (Capacitor fell back to its error layout) — don't hold the splash
++            return;
++        }
++
++        WebView webView = bridge.getWebView();
++        ViewCompat.setOnApplyWindowInsetsListener(webView, (v, windowInsets) -> {
++            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
++            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
++            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) v.getLayoutParams();
++            lp.leftMargin = bars.left;
++            lp.topMargin = bars.top;
++            lp.rightMargin = bars.right;
++            // The keyboard replaces the navigation bar inset while it is up (adjustResize, by hand).
++            lp.bottomMargin = Math.max(bars.bottom, ime.bottom);
++            v.setLayoutParams(lp);
++            return WindowInsetsCompat.CONSUMED;
++        });
++        ViewCompat.requestApplyInsets(webView);
++
++        bridge.addWebViewListener(new WebViewListener() {
++            @Override
++            public void onPageLoaded(WebView view) {
++                webReady = true;
++            }
++
++            @Override
++            public void onReceivedError(WebView view) {
++                webReady = true; // show whatever we have rather than a frozen splash
++            }
++        });
++    }
++
++    @Override
++    public void onConfigurationChanged(Configuration newConfig) {
++        super.onConfigurationChanged(newConfig);
++        // The manifest handles uiMode changes in-process (no activity restart), so follow an OS dark-mode
++        // flip here; if the user pinned a theme in the app, the web side re-applies it right after.
++        boolean dark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
++        applySystemBars(dark ? DARK_BG : LIGHT_BG, dark);
++    }
++
++    private boolean isSystemDark() {
++        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
++    }
++
++    /**
++     * Paint the status/navigation bar areas with {@code color} and pick icon contrast for it. Must run on
++     * the UI thread (SystemUiPlugin posts there).
++     */
++    void applySystemBars(int color, boolean dark) {
++        Window window = getWindow();
++        View decor = window.getDecorView();
++        decor.setBackgroundColor(color); // what shows through the transparent bars around the WebView
++
++        window.setStatusBarColor(Color.TRANSPARENT);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            window.setNavigationBarColor(Color.TRANSPARENT);
++        } else {
++            // Android 6–7 can't draw dark navigation-bar icons: on a light theme keep a dark scrim so the
++            // white buttons stay visible.
++            window.setNavigationBarColor(dark ? Color.TRANSPARENT : 0x66000000);
++        }
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++            // No grey contrast scrim over the 3-button bar — we already guarantee contrast via icon colour.
++            window.setNavigationBarContrastEnforced(false);
++            window.setStatusBarContrastEnforced(false);
++        }
++
++        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, decor);
++        controller.setAppearanceLightStatusBars(!dark);
++        controller.setAppearanceLightNavigationBars(!dark);
+
+-public class MainActivity extends BridgeActivity {}
++        Bridge bridge = getBridge();
++        if (bridge != null && bridge.getWebView() != null) {
++            WebView webView = bridge.getWebView();
++            webView.setBackgroundColor(color); // before first paint / during overscroll: never white
++            if (webView.getParent() instanceof View) {
++                ((View) webView.getParent()).setBackgroundColor(color);
++            }
++        }
++    }
++}
+diff --git a/apps/web/android/app/src/main/java/com/kosh/app/SystemUiPlugin.java b/apps/web/android/app/src/main/java/com/kosh/app/SystemUiPlugin.java
+new file mode 100644
+index 0000000..58a2572
+--- /dev/null
++++ b/apps/web/android/app/src/main/java/com/kosh/app/SystemUiPlugin.java
+@@ -0,0 +1,43 @@
++package com.kosh.app;
++
++import android.app.Activity;
++import android.graphics.Color;
++
++import com.getcapacitor.Plugin;
++import com.getcapacitor.PluginCall;
++import com.getcapacitor.PluginMethod;
++import com.getcapacitor.annotation.CapacitorPlugin;
++
++/**
++ * Keeps the Android status/navigation bars in step with the web app's theme.
++ *
++ * JS: {@code registerPlugin("SystemUi").setTheme({ dark: true, color: "#0B1120" })} — called from
++ * apps/web/src/lib/native.ts whenever the theme resolves (start-up, Settings → Appearance, OS flips).
++ */
++@CapacitorPlugin(name = "SystemUi")
++public class SystemUiPlugin extends Plugin {
++
++    @PluginMethod
++    public void setTheme(PluginCall call) {
++        final boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
++        final String color = call.getString("color");
++        final int parsed;
++        try {
++            parsed = color != null ? Color.parseColor(color) : (dark ? MainActivity.DARK_BG : MainActivity.LIGHT_BG);
++        } catch (IllegalArgumentException e) {
++            call.reject("Invalid color: " + color);
++            return;
++        }
++
++        final Activity activity = getActivity();
++        if (!(activity instanceof MainActivity)) {
++            call.resolve();
++            return;
++        }
++        // Plugin calls arrive on Capacitor's background thread; window/view changes belong on the UI thread.
++        activity.runOnUiThread(() -> {
++            ((MainActivity) activity).applySystemBars(parsed, dark);
++            call.resolve();
++        });
++    }
++}
+diff --git a/apps/web/android/app/src/main/res/drawable/ic_kosh_foreground.xml b/apps/web/android/app/src/main/res/drawable/ic_kosh_foreground.xml
+new file mode 100644
+index 0000000..4d2e5ac
+--- /dev/null
++++ b/apps/web/android/app/src/main/res/drawable/ic_kosh_foreground.xml
+@@ -0,0 +1,17 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Kosh "K" mark for the adaptive launcher icon (foreground + Android 13 themed/monochrome layer).
++     Same mark as apps/web/public/icon.svg (scaled 2.25x), optically centred (nudged right of the bounding-box centre) in the 108dp
++     canvas and kept inside the 66dp safe zone so every launcher mask (circle, squircle, teardrop) shows it whole. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:pathData="M46.5,36L46.5,72M46.5,54L64.5,36M46.5,54L64.5,72"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="5.6"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/apps/web/android/app/src/main/res/drawable/ic_kosh_splash.xml b/apps/web/android/app/src/main/res/drawable/ic_kosh_splash.xml
+new file mode 100644
+index 0000000..5c28b04
+--- /dev/null
++++ b/apps/web/android/app/src/main/res/drawable/ic_kosh_splash.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Splash-screen mark: the brand tile (indigo rounded square + white K), as on the web. Android 12+ shows
++     only the centre of this 108dp canvas inside a circle, so the 54dp tile stays within it. Proportions follow apps/web/public/icon.svg. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="108dp"
++    android:height="108dp"
++    android:viewportWidth="108"
++    android:viewportHeight="108">
++    <path
++        android:fillColor="#4F46E5"
++        android:pathData="M40.5,27L67.5,27A13.5,13.5 0,0 1,81 40.5L81,67.5A13.5,13.5 0,0 1,67.5 81L40.5,81A13.5,13.5 0,0 1,27 67.5L27,40.5A13.5,13.5 0,0 1,40.5 27Z" />
++    <path
++        android:pathData="M47.5,40.5L47.5,67.5M47.5,54L61,40.5M47.5,54L61,67.5"
++        android:fillColor="#00000000"
++        android:strokeColor="#FFFFFF"
++        android:strokeWidth="4.22"
++        android:strokeLineCap="round"
++        android:strokeLineJoin="round" />
++</vector>
+diff --git a/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index 036d09b..37927f4 100644
+--- a/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -3,3 +3,5 @@
+     <background android:drawable="@color/ic_launcher_background"/>
+-    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+-</adaptive-icon>
+\ No newline at end of file
++    <foreground android:drawable="@drawable/ic_kosh_foreground"/>
++    <!-- Android 13+ themed icons: the launcher tints this layer to the wallpaper palette. -->
++    <monochrome android:drawable="@drawable/ic_kosh_foreground"/>
++</adaptive-icon>
+diff --git a/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+index 036d09b..c2ea880 100644
+--- a/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/apps/web/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -3,3 +3,4 @@
+     <background android:drawable="@color/ic_launcher_background"/>
+-    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+-</adaptive-icon>
+\ No newline at end of file
++    <foreground android:drawable="@drawable/ic_kosh_foreground"/>
++    <monochrome android:drawable="@drawable/ic_kosh_foreground"/>
++</adaptive-icon>
+diff --git a/apps/web/android/app/src/main/res/values-night/colors.xml b/apps/web/android/app/src/main/res/values-night/colors.xml
+new file mode 100644
+index 0000000..72879cb
+--- /dev/null
++++ b/apps/web/android/app/src/main/res/values-night/colors.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="kosh_background">#0B1120</color>
++</resources>
+diff --git a/apps/web/android/app/src/main/res/values/colors.xml b/apps/web/android/app/src/main/res/values/colors.xml
+new file mode 100644
+index 0000000..87b8555
+--- /dev/null
++++ b/apps/web/android/app/src/main/res/values/colors.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <!-- Kosh indigo (--primary, light) — launcher icon + splash mark. -->
++    <color name="kosh_brand">#4F46E5</color>
++    <!-- App background (--bg in apps/web/src/index.css). values-night/ holds the dark one; MainActivity
++         mirrors both as LIGHT_BG / DARK_BG. Used by the splash and the window behind the WebView. -->
++    <color name="kosh_background">#F5F6F9</color>
++</resources>
+diff --git a/apps/web/android/app/src/main/res/values/ic_launcher_background.xml b/apps/web/android/app/src/main/res/values/ic_launcher_background.xml
+index c5d5899..4db69bd 100644
+--- a/apps/web/android/app/src/main/res/values/ic_launcher_background.xml
++++ b/apps/web/android/app/src/main/res/values/ic_launcher_background.xml
+@@ -2,3 +2,3 @@
+ <resources>
+-    <color name="ic_launcher_background">#FFFFFF</color>
+-</resources>
+\ No newline at end of file
++    <color name="ic_launcher_background">#4F46E5</color>
++</resources>
+diff --git a/apps/web/android/app/src/main/res/values/styles.xml b/apps/web/android/app/src/main/res/values/styles.xml
+index be874e5..dc31d17 100644
+--- a/apps/web/android/app/src/main/res/values/styles.xml
++++ b/apps/web/android/app/src/main/res/values/styles.xml
+@@ -15,8 +15,16 @@
+         <item name="android:background">@null</item>
++        <!-- The app's own background (light/dark via values-night), not white/grey: this is what shows
++             before the WebView paints and behind the transparent system bars (MainActivity). -->
++        <item name="android:windowBackground">@color/kosh_background</item>
++        <item name="android:statusBarColor">@android:color/transparent</item>
++        <item name="android:navigationBarColor">@android:color/transparent</item>
+     </style>
+
+-
++    <!-- Launch theme: the Android 12+ splash API (compat back to 6.0). MainActivity installs it and keeps it
++         up until the web bundle has loaded; then postSplashScreenTheme takes over. -->
+     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+-        <item name="android:background">@drawable/splash</item>
++        <item name="windowSplashScreenBackground">@color/kosh_background</item>
++        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_kosh_splash</item>
++        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+     </style>
+-</resources>
+\ No newline at end of file
++</resources>
