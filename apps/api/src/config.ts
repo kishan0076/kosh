@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 
 function bool(v: string | undefined, def = false): boolean {
   if (v == null) return def;
@@ -49,6 +50,9 @@ export const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   devLogin: bool(env.DEV_LOGIN, !env.NODE_ENV || env.NODE_ENV !== "production"),
+  // Self-service email+password sign-up (POST /auth/register). On by default; set ALLOW_SIGNUP=0 on a
+  // personal deployment so only the operator admin (ADMIN_EMAIL) and accounts an admin creates can sign in.
+  allowSignup: bool(env.ALLOW_SIGNUP, true),
   cookieSecure: bool(env.COOKIE_SECURE, env.NODE_ENV === "production"),
   // Env-configured admin email+password login (works on web AND the mobile app, no OAuth needed).
   // Password is either a scrypt hash (ADMIN_PASSWORD_HASH, recommended) or plaintext (ADMIN_PASSWORD).
@@ -148,6 +152,14 @@ export const config = {
   },
 
   jobs: bool(env.ENABLE_JOBS, false),
+
+  // Serve the built web app (apps/web/dist) from this process — one service, one origin (see web.ts).
+  // Defaults on in production (when the build exists), off in dev where Vite serves the app.
+  web: {
+    serve: bool(env.SERVE_WEB, env.NODE_ENV === "production"),
+    // dist/server.js and src/app.ts both sit two levels below apps/, so this resolves to apps/web/dist.
+    dir: env.WEB_DIST_DIR || fileURLToPath(new URL("../../web/dist", import.meta.url)),
+  },
 
   limits: {
     maxFiles: 300,

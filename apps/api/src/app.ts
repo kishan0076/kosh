@@ -9,8 +9,10 @@ import { config } from "./config.js";
 import { logger } from "./logger.js";
 import { AppError } from "./errors.js";
 import { attachUser } from "./auth/middleware.js";
+import { authOptionsRouter } from "./auth/options.js";
 import { healthRouter } from "./routes/health.js";
 import { mountRoutes } from "./routes/index.js";
+import { mountWeb } from "./web.js";
 
 export function createApp(): Express {
   const app = express();
@@ -85,8 +87,12 @@ export function createApp(): Express {
   );
 
   api.use(attachUser);
+  api.use(authOptionsRouter); // GET /auth/options + the ALLOW_SIGNUP gate, ahead of the auth routes
   mountRoutes(api);
   app.use("/api", api);
+
+  // The built web app (single-service deploys, e.g. Render). No-op in dev, where Vite serves it.
+  mountWeb(app);
 
   app.use((_req, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found." } }));
 

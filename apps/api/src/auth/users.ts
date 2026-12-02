@@ -105,6 +105,14 @@ function baseUserFields(now: string) {
  *  manage users; everyone after that defaults to a normal member. */
 async function resolveInitialRole(login: string): Promise<"admin" | "user"> {
   if (config.vault.adminLogin && login.toLowerCase() === config.vault.adminLogin.toLowerCase()) return "admin";
+  // An operator admin who can actually sign in (env email+password, or the GitHub admin login with OAuth
+  // configured) can always manage users — no bootstrap needed. Without this, whoever signed up first on an
+  // empty store became admin: on a fresh deploy (or after every restart of the in-memory store) that could
+  // be any visitor who reached the sign-up form first.
+  const operatorCanSignIn =
+    Boolean(config.admin.email && (config.admin.password || config.admin.passwordHash)) ||
+    Boolean(config.vault.adminLogin && config.github.clientId && config.github.clientSecret);
+  if (operatorCanSignIn) return "user";
   // Bootstrap only on a truly empty instance: the very first account becomes admin. On an instance that
   // already has accounts (including ones created before roles existed), a new sign-up is always a plain
   // member — so upgrading never silently hands admin to the next person who signs in.
