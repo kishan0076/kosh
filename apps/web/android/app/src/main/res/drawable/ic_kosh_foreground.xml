@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kosh "K" mark for the adaptive launcher icon (foreground + Android 13 themed/monochrome layer).
+     Same mark as apps/web/public/icon.svg (scaled 2.25x), optically centred (nudged right of the bounding-box centre) in the 108dp
+     canvas and kept inside the 66dp safe zone so every launcher mask (circle, squircle, teardrop) shows it whole. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M46.5,36L46.5,72M46.5,54L64.5,36M46.5,54L64.5,72"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

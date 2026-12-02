@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kosh indigo (--primary, light) — launcher icon + splash mark. -->
+    <color name="kosh_brand">#4F46E5</color>
+    <!-- App background (--bg in apps/web/src/index.css). values-night/ holds the dark one; MainActivity
+         mirrors both as LIGHT_BG / DARK_BG. Used by the splash and the window behind the WebView. -->
+    <color name="kosh_background">#F5F6F9</color>
+</resources>

@@ -13,10 +13,18 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- The app's own background (light/dark via values-night), not white/grey: this is what shows
+             before the WebView paints and behind the transparent system bars (MainActivity). -->
+        <item name="android:windowBackground">@color/kosh_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-
+    <!-- Launch theme: the Android 12+ splash API (compat back to 6.0). MainActivity installs it and keeps it
+         up until the web bundle has loaded; then postSplashScreenTheme takes over. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/kosh_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_kosh_splash</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>
