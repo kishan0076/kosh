@@ -34,6 +34,7 @@ import { EmptyState, PageHeader } from "@/components/common";
 import { Button, Input, Textarea, Spinner, Toggle } from "@/components/ui";
 import { Modal, SelectMenu } from "@/components/overlays";
 import { Markdown } from "@/components/markdown";
+import { PageSkeleton, SkeletonText } from "@/components/PageSkeleton";
 
 const KIND_LABEL: Record<string, string> = { link: "Link", skill: "Skill", prompt: "Prompt", file: "File" };
 const kindLabel = (item: Item): string =>
@@ -297,9 +298,7 @@ export function PackDetail() {
       </div>
     );
   }
-  if (loading) {
-    return <div className="grid min-h-[40vh] place-items-center text-muted"><Spinner size={22} /></div>;
-  }
+  if (loading) return <PageSkeleton variant="detail" />;
   if (error || !pack) {
     return (
       <div>
@@ -613,7 +612,7 @@ function PreviewModal({ open, onClose, packId, packName, version, latestVersion 
         {error ? (
           <div className="py-8 text-center text-[13px] text-danger">{error}</div>
         ) : !ctx ? (
-          <div className="grid place-items-center py-12 text-muted"><Spinner size={20} /></div>
+          <SkeletonText lines={10} className="py-2" />
         ) : (
           <>
             <div className="mb-3 flex flex-wrap gap-2 text-[11.5px] text-muted">
@@ -843,7 +842,7 @@ function CompareModal({ open, onClose, packId, versions, initial }: { open: bool
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {loading ? (
-          <div className="grid place-items-center py-10 text-muted"><Spinner size={20} /></div>
+          <SkeletonText lines={8} className="py-2" />
         ) : error ? (
           <div className="py-8 text-center text-[13px] text-danger">{error}</div>
         ) : empty ? (
