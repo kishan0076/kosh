@@ -23,7 +23,9 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 flex h-topbar-safe items-center gap-3 border-b border-border bg-background/85 px-4 pt-safe backdrop-blur-md sm:px-6">
-      <Button variant="ghost" size="icon" onClick={onOpenMobileNav} className="lg:hidden" aria-label="Open menu">
+      {/* `topbar-tabbar-dup`: phones/tablets with the bottom tab bar reach the drawer and Add from there
+          (index.css hides these copies while <html data-tabbar> is set; landscape phones keep them). */}
+      <Button variant="ghost" size="icon" onClick={onOpenMobileNav} className="topbar-tabbar-dup lg:hidden" aria-label="Open menu">
         <MenuIcon size={20} />
       </Button>
 
@@ -37,7 +39,8 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
           <span className="sm:hidden">Search…</span>
           <span className="hidden sm:inline">Search or paste a link…</span>
         </span>
-        <span className="hidden shrink-0 items-center gap-1 sm:flex">
+        {/* A shortcut hint means nothing without a keyboard — hidden on touch tablets too. */}
+        <span className="hidden shrink-0 items-center gap-1 sm:flex [@media(pointer:coarse)]:hidden">
           <Kbd>⌘</Kbd>
           <Kbd>K</Kbd>
         </span>
@@ -49,10 +52,10 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
       <div className="flex items-center gap-1.5 sm:gap-2">
         {/* The primary capture action stays one tap away on phones as an icon button; the theme toggle
             steps aside there (it lives in Settings → Appearance) so the search pill keeps its width. */}
-        <Button variant="primary" size="icon" className="sm:hidden" onClick={() => navigate("/add")} aria-label="Add">
+        <Button variant="primary" size="icon" className="topbar-tabbar-dup sm:hidden" onClick={() => navigate("/add")} aria-label="Add">
           <Plus size={18} />
         </Button>
-        <Button variant="primary" size="sm" className="hidden sm:inline-flex" onClick={() => navigate("/add")}>
+        <Button variant="primary" size="sm" className="topbar-tabbar-dup hidden sm:inline-flex" onClick={() => navigate("/add")}>
           <Plus size={16} />
           Add
         </Button>
@@ -120,19 +123,27 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
             Secure Vault
           </MenuItem>
           <MenuSeparator />
-          <MenuItem
-            icon={RefreshCw}
-            onClick={() =>
-              openConfirm({
-                title: "Reset demo data?",
-                message: "This replaces your current vault with the original demo content. Any changes you've made will be lost.",
-                confirmLabel: "Reset vault",
-                onConfirm: () => { resetVault(); toast({ message: "Vault reset to demo data", tone: "ok" }); },
-              })
-            }
-          >
-            Reset demo data
-          </MenuItem>
+          {/* With a server, "reset" just re-syncs from it (nothing is replaced) — so it's a plain refresh,
+              not the demo's destructive confirm about losing your changes. */}
+          {backendEnabled ? (
+            <MenuItem icon={RefreshCw} onClick={() => { resetVault(); toast({ message: "Refreshing from the server…" }); }}>
+              Refresh from server
+            </MenuItem>
+          ) : (
+            <MenuItem
+              icon={RefreshCw}
+              onClick={() =>
+                openConfirm({
+                  title: "Reset demo data?",
+                  message: "This replaces your current vault with the original demo content. Any changes you've made will be lost.",
+                  confirmLabel: "Reset vault",
+                  onConfirm: () => { resetVault(); toast({ message: "Vault reset to demo data", tone: "ok" }); },
+                })
+              }
+            >
+              Reset demo data
+            </MenuItem>
+          )}
           {/* Backend mode ends the real session (cookie on the web, Bearer token in the native app);
               demo mode has nothing to sign out of. */}
           <MenuItem icon={LogOut} danger onClick={() => (backendEnabled ? void signOut() : toast({ message: "This is a demo — no real sign-out", tone: "warn" }))}>

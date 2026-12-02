@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { WifiOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Loader2, WifiOff } from "lucide-react";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { BottomNav } from "./BottomNav";
 import { CommandPalette } from "../palette/CommandPalette";
 import { DetailPanel } from "../detail/DetailPanel";
 import { VerdictDialog } from "../detail/VerdictDialog";
@@ -18,9 +19,16 @@ import { PageTransition } from "../PageTransition";
 import { useUi } from "@/data/ui";
 import { useData } from "@/data/store";
 import { api, backendEnabled } from "@/data/api";
-import { closeExternal, onDeepLink } from "@/lib/native";
+import { closeExternal, isNative, minimizeApp, onBackButton, onDeepLink } from "@/lib/native";
 
 const COLLAPSE_KEY = "kosh.sidebar.collapsed";
+
+// Free hosting (e.g. Render's free plan) sleeps when idle and takes up to a minute to answer the first
+// request. Until the first hydrate succeeds, a failure inside this window is retried automatically under a
+// "waking up" notice instead of surfacing the offline banner; a slow first load shows the notice too.
+const WAKE_BUDGET_MS = 75_000;
+const WAKE_NOTICE_MS = 4_000;
+const WAKE_RETRY_MS = 2_000;
 
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(() => {
@@ -32,6 +40,7 @@ export function AppShell() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
   const setPalette = useUi((s) => s.setPalette);
   const setHelp = useUi((s) => s.setHelp);
   const paletteOpen = useUi((s) => s.paletteOpen);
@@ -44,6 +53,28 @@ export function AppShell() {
   // A Retry from the offline banner re-runs the hydrate with the app still mounted; the only
   // indication is the top progress bar (the banner clears while it's in flight and returns on failure).
   const [retrying, setRetrying] = useState(false);
+
+  // Cold-start handling for a sleeping server (see WAKE_BUDGET_MS).
+  const mountedAt = useRef(Date.now());
+  const everHydrated = useRef(false);
+  if (hydrated && !backendError) everHydrated.current = true;
+  const [slowStart, setSlowStart] = useState(false);
+  useEffect(() => {
+    if (!backendEnabled) return;
+    const t = window.setTimeout(() => setSlowStart(true), WAKE_NOTICE_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  const withinWake =
+    backendEnabled && !everHydrated.current && Date.now() - mountedAt.current < WAKE_BUDGET_MS && navigator.onLine !== false;
+  useEffect(() => {
+    if (!backendError || !withinWake) return;
+    const t = window.setTimeout(() => {
+      useData.setState({ backendError: null, hydrated: false }); // back to the skeleton while it retries
+      void initBackend();
+    }, WAKE_RETRY_MS);
+    return () => window.clearTimeout(t);
+  }, [backendError, withinWake, initBackend]);
+  const waking = withinWake && (slowStart || Boolean(backendError));
 
   useEffect(() => {
     void initBackend();
@@ -76,6 +107,37 @@ export function AppShell() {
         }
       }),
     [completeLogin, toast],
+  );
+
+  // Android Back, the way native apps behave: close whatever is on top (dialog, menu, sheet, palette,
+  // drawer) → step back through the app's history → on Home, send the app to the background. Without a
+  // listener Capacitor just walked WebView history, so Back "navigated under" an open dialog.
+  const drawerOpen = useRef(mobileOpen);
+  drawerOpen.current = mobileOpen;
+  const path = useRef(location.pathname);
+  path.current = location.pathname;
+  useEffect(
+    () =>
+      onBackButton((canGoBack) => {
+        const ui = useUi.getState();
+        if (ui.confirm) return ui.closeConfirm();
+        if (ui.verdictItemId) return ui.closeVerdict();
+        if (ui.paletteOpen) return ui.setPalette(false);
+        if (ui.helpOpen) return ui.setHelp(false);
+        if (ui.trayOpen) return ui.setTray(false);
+        if (ui.panel) return ui.closePanel();
+        if (drawerOpen.current) return setMobileOpen(false);
+        // Page-level overlays (Modal/sheets, dropdown and context menus) all close on Escape.
+        if (document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]')) {
+          const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
+          target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+          return;
+        }
+        if (path.current === "/") return minimizeApp();
+        if (canGoBack) return navigate(-1);
+        navigate("/", { replace: true });
+      }),
+    [navigate],
   );
 
   const toggleCollapse = () => {
@@ -112,7 +174,7 @@ export function AppShell() {
   // First load in backend mode: the shell (topbar, drawer — both data-light) paints at once and the
   // page slot shows a route-shaped skeleton until the hydrate lands, so a deep link already looks like
   // where it's going and nothing jumps when the content arrives.
-  const hydrating = backendEnabled && !hydrated && !backendError;
+  const hydrating = backendEnabled && ((!hydrated && !backendError) || waking); // auto-retries keep the skeleton
   const retry = () => {
     setRetrying(true);
     useData.setState({ backendError: null });
@@ -125,14 +187,26 @@ export function AppShell() {
       <Sidebar collapsed={collapsed} onToggleCollapse={toggleCollapse} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMobileNav={() => setMobileOpen(true)} />
-        {backendError && (
-          <div className="reveal-in flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[13px] text-danger sm:px-5">
+        {backendError && !waking && (
+          <div role="alert" className="reveal-in flex flex-wrap items-center gap-2 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[13px] text-danger sm:px-5">
             <WifiOff size={15} className="shrink-0" />
-            <span className="min-w-0 flex-1">Can't reach the Kosh API — changes won't be saved. Start it with <code className="whitespace-nowrap rounded bg-surface px-1 py-0.5 font-mono text-[11px]">npm run api</code>.</span>
+            {import.meta.env.DEV && !isNative ? (
+              <span className="min-w-0 flex-1">Can't reach the Kosh API — changes won't be saved. Start it with <code className="whitespace-nowrap rounded bg-surface px-1 py-0.5 font-mono text-[11px]">npm run api</code>.</span>
+            ) : (
+              <span className="min-w-0 flex-1">Can't reach the Kosh server — check your connection. Changes won't be saved until it's back.</span>
+            )}
             <Button variant="outline" size="sm" onClick={retry}>Retry</Button>
           </div>
         )}
-        <main className="min-h-0 flex-1 overflow-y-auto pb-safe">
+        {waking && (
+          // Free hosting sleeps when idle; the first request can take up to a minute. Say so instead of a
+          // silent skeleton that looks frozen (or an offline error after the first 10 s timeout).
+          <div role="status" className="reveal-in flex items-center gap-2 border-b border-border bg-primary-soft/60 px-4 py-2 text-[13px] text-foreground sm:px-5">
+            <Loader2 size={15} className="shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+            <span className="min-w-0 flex-1">Waking up the server — the first load after a quiet spell can take up to a minute.</span>
+          </div>
+        )}
+        <main className="app-main min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-safe">
           {/* Fluid content — fills the width with a small responsive side gutter (16–20px), no fixed max width. */}
           <div className="w-full px-4 py-6 sm:px-5">
             {hydrating ? (
@@ -146,6 +220,7 @@ export function AppShell() {
             )}
           </div>
         </main>
+        <BottomNav onOpenMenu={() => setMobileOpen(true)} menuOpen={mobileOpen} />
       </div>
 
       <CommandPalette />

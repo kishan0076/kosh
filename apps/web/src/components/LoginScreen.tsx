@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Github, LogIn, Lock, RefreshCw, UserPlus } from "lucide-react";
 import { isValidEmail, passwordProblem } from "@kosh/shared";
-import { api } from "@/data/api";
+import { API_BASE, api } from "@/data/api";
 import { useData } from "@/data/store";
 import { useUi } from "@/data/ui";
 import { isNative, openExternal } from "@/lib/native";
@@ -20,6 +20,24 @@ export function LoginScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Offer only what this server supports (sign-ups can be closed; GitHub needs an OAuth app). Until the
+  // answer arrives — or if an older API doesn't know the endpoint — everything shows, as before.
+  const [options, setOptions] = useState({ signup: true, github: true });
+  useEffect(() => {
+    if (!API_BASE) return;
+    let live = true;
+    fetch(`${API_BASE}/auth/options`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ signup?: boolean; github?: boolean }>) : null))
+      .then((o) => {
+        if (!live || !o) return;
+        setOptions({ signup: o.signup !== false, github: o.github !== false });
+        if (o.signup === false) setMode("signin");
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const withPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,31 +147,39 @@ export function LoginScreen() {
           </Button>
         </form>
 
-        <button
-          type="button"
-          className="mt-3 text-[13px] text-primary hover:underline disabled:opacity-50"
-          onClick={() => setMode(mode === "register" ? "signin" : "register")}
-          disabled={busy !== null}
-        >
-          {mode === "register" ? "Already have an account? Sign in" : "New here? Create an account"}
-        </button>
+        {options.signup && (
+          <button
+            type="button"
+            className="mt-3 text-[13px] text-primary hover:underline disabled:opacity-50"
+            onClick={() => setMode(mode === "register" ? "signin" : "register")}
+            disabled={busy !== null}
+          >
+            {mode === "register" ? "Already have an account? Sign in" : "New here? Create an account"}
+          </button>
+        )}
 
-        <div className="my-4 flex items-center gap-3 text-[11px] uppercase tracking-wider text-faint">
-          <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
-        </div>
+        {(options.github || devLoginOffered) && (
+          <>
+            <div className="my-4 flex items-center gap-3 text-[11px] uppercase tracking-wider text-faint">
+              <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+            </div>
 
-        <div className="space-y-2.5">
-          <Button variant="outline" className="w-full justify-center" onClick={withGithub} disabled={busy !== null}>
-            {busy === "github" ? <RefreshCw size={16} className="animate-spin" /> : <Github size={16} />} Continue with GitHub
-          </Button>
-          {devLoginOffered && (
-            <Button variant="ghost" className="w-full justify-center" onClick={asDev} disabled={busy !== null}>
-              {busy === "dev" ? <RefreshCw size={16} className="animate-spin" /> : <LogIn size={16} />} Dev sign-in
-            </Button>
-          )}
-        </div>
+            <div className="space-y-2.5">
+              {options.github && (
+                <Button variant="outline" className="w-full justify-center" onClick={withGithub} disabled={busy !== null}>
+                  {busy === "github" ? <RefreshCw size={16} className="animate-spin" /> : <Github size={16} />} Continue with GitHub
+                </Button>
+              )}
+              {devLoginOffered && (
+                <Button variant="ghost" className="w-full justify-center" onClick={asDev} disabled={busy !== null}>
+                  {busy === "dev" ? <RefreshCw size={16} className="animate-spin" /> : <LogIn size={16} />} Dev sign-in
+                </Button>
+              )}
+            </div>
+          </>
+        )}
         <p className="mt-4 text-[12px] leading-snug text-faint">
-          Signing in with GitHub opens your browser and brings you straight back. Nothing is stored on this device except your session.
+          {options.github ? "Signing in with GitHub opens your browser and brings you straight back. " : ""}Nothing is stored on this device except your session.
         </p>
       </div>
     </div>

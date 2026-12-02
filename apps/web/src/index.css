@@ -14,6 +14,31 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 }
+/* Bottom tab bar (BottomNav.tsx, phones + tablets). While it's up, <html data-tabbar> reserves its
+   height for fixed bottom bars + toasts via --tabbar-h, and the page's own home-indicator padding steps
+   down inside the scroll area (the bar already covers that strip). data-typing = keyboard up, bar hidden. */
+:root {
+  --tabbar-content-h: 3.75rem;
+  --tabbar-h: 0px;
+}
+html[data-tabbar] {
+  --tabbar-h: calc(var(--tabbar-content-h) + env(safe-area-inset-bottom, 0px));
+}
+html[data-tabbar][data-typing] {
+  --tabbar-h: 0px;
+}
+html[data-tabbar] .app-main {
+  --safe-bottom: 0px;
+}
+/* The tab bar carries the hamburger ("More") and the primary Add, so the topbar's copies step aside. */
+html[data-tabbar] .topbar-tabbar-dup {
+  display: none;
+}
+/* Full-width bars pinned to the viewport bottom (Drive's upload/bulk stack, GitHub's selection bar) sit
+   on top of the tab bar instead of under it. Unlayered, so it beats their `bottom-0` / `sm:bottom-4`. */
+html[data-tabbar] .fixed.inset-x-0.bottom-0 {
+  bottom: var(--tabbar-h);
+}
 @utility pt-safe { padding-top: var(--safe-top); }
 @utility pb-safe { padding-bottom: var(--safe-bottom); }
 @utility px-safe { padding-left: var(--safe-left); padding-right: var(--safe-right); }
@@ -203,6 +228,27 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    /* No grey flash over every tapped control (Android WebView / Chrome) — the app gives its own press
+       feedback (.pressable, :active states), so the system highlight reads as a glitch. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* App chrome shouldn't select text or pop the long-press callout when a thumb rests on it. Content
+     (cards' text, markdown, inputs) stays selectable. */
+  .no-callout,
+  .no-callout * {
+    -webkit-touch-callout: none;
+  }
+  @media (pointer: coarse) {
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    nav a {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
 
   body {
