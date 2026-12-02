@@ -20,6 +20,7 @@ import { useUi } from "@/data/ui";
 import { useData } from "@/data/store";
 import { api, backendEnabled } from "@/data/api";
 import { closeExternal, isNative, minimizeApp, onBackButton, onDeepLink } from "@/lib/native";
+import { useScrollMemory } from "@/lib/useScrollMemory";
 
 const COLLAPSE_KEY = "kosh.sidebar.collapsed";
 
@@ -53,6 +54,9 @@ export function AppShell() {
   // A Retry from the offline banner re-runs the hydrate with the app still mounted; the only
   // indication is the top progress bar (the banner clears while it's in flight and returns on failure).
   const [retrying, setRetrying] = useState(false);
+  // <main> is the page scroller: new pages open at the top, Back restores where you were.
+  const mainRef = useRef<HTMLElement>(null);
+  const rememberScroll = useScrollMemory(mainRef);
 
   // Cold-start handling for a sleeping server (see WAKE_BUDGET_MS).
   const mountedAt = useRef(Date.now());
@@ -206,7 +210,7 @@ export function AppShell() {
             <span className="min-w-0 flex-1">Waking up the server — the first load after a quiet spell can take up to a minute.</span>
           </div>
         )}
-        <main className="app-main min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-safe">
+        <main ref={mainRef} onScroll={rememberScroll} className="app-main min-h-0 flex-1 overflow-y-auto overscroll-y-contain pb-safe">
           {/* Fluid content — fills the width with a small responsive side gutter (16–20px), no fixed max width. */}
           <div className="w-full px-4 py-6 sm:px-5">
             {hydrating ? (
