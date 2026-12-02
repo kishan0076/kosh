@@ -76,11 +76,15 @@ A Render static site runs [`scripts/render-build-apk.sh`](../scripts/render-buil
 `kosh.apk`, `version.json` and a download page. Every build gets a higher `versionCode`, so a new APK installs
 over the old one and keeps you signed in.
 
-**Signing.** With no key configured, the first build creates one and keeps it in Render's build cache; the
-download page shows its fingerprint. If the build cache is ever cleared, a new key is made and that one update
-needs an uninstall first. For a permanent key (required for the Play Store), set `KOSH_KEYSTORE_B64`
-(`base64 -w0 your.jks`), `KOSH_KEYSTORE_PASSWORD`, `KOSH_KEY_ALIAS` and `KOSH_KEY_PASSWORD` on the static
-site — keep the keystore safe; losing it means users must reinstall.
+**Signing.** Android only installs an update signed with the same key as the installed app, so the key
+must never change. Set `KOSH_SIGNING_SEED` on the static site (Render's **Generate** button makes a good
+value) and every build derives the same key from it ([`scripts/signing-key-from-seed.mjs`](../scripts/signing-key-from-seed.mjs));
+keep it secret and never change it, it *is* the signing key. Without a seed the key lives in Render's build
+cache, and a cleared or failed cache download makes a new one (it happened once already); the build then
+refuses to publish an APK whose key differs from the live download instead of one phones can't install.
+For a keystore you manage yourself (needed for the Play Store), set `KOSH_KEYSTORE_B64` (`base64 -w0 your.jks`),
+`KOSH_KEYSTORE_PASSWORD`, `KOSH_KEY_ALIAS` and `KOSH_KEY_PASSWORD` instead. `KOSH_ALLOW_NEW_SIGNING_KEY=1`
+lets one build switch keys on purpose (everyone reinstalls once).
 
 **Why Render and not GitHub Actions?** `.github/workflows/android.yml` still works for `main` (set the
 `MOBILE_API_URL` variable). Building `mobile-app` there needs a workflow change, and the GitHub connection used

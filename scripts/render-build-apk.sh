@@ -9,10 +9,13 @@
 #
 # Environment (set on the Render static site — never in the repo):
 #   VITE_API_URL            the API the app talks to, e.g. https://kosh-07w2.onrender.com/api   (required)
-#   KOSH_KEYSTORE_B64       base64 of YOUR release keystore (PKCS12)   ┐ optional: all four → the APK is
-#   KOSH_KEYSTORE_PASSWORD  keystore password                          │ signed with your permanent key
-#   KOSH_KEY_ALIAS          key alias                                  │ (needed for Play Store). Without
-#   KOSH_KEY_PASSWORD       key password                               ┘ them a build-cache key is used.
+#   KOSH_SIGNING_SEED       long random secret; the signing key is derived from it, so every build is
+#                           signed with the same key and installs over the last (Render: "Generate")
+#   KOSH_KEYSTORE_B64       base64 of YOUR release keystore (PKCS12)   ┐ optional, instead of the seed:
+#   KOSH_KEYSTORE_PASSWORD  keystore password                          │ all four → the APK is signed with
+#   KOSH_KEY_ALIAS          key alias                                  │ your own key (e.g. for Play Store)
+#   KOSH_KEY_PASSWORD       key password                               ┘
+# With neither, a key kept in Render's build cache is used, which changes if that cache is ever lost.
 #
 # Render build settings: build command `bash scripts/render-build-apk.sh`, publish directory `apk-site`.
 set -euo pipefail
@@ -70,22 +73,48 @@ VARIANT=release
 if [ -n "${KOSH_KEYSTORE_B64:-}" ] && [ -n "${KOSH_KEYSTORE_PASSWORD:-}" ] && [ -n "${KOSH_KEY_ALIAS:-}" ] && [ -n "${KOSH_KEY_PASSWORD:-}" ]; then
   printf '%s' "$KOSH_KEYSTORE_B64" | base64 -d > /tmp/kosh-release.jks
   export KOSH_KEYSTORE_FILE=/tmp/kosh-release.jks
-  KEY_SOURCE="your release key (environment)"
+  KEY_SOURCE="keystore"
+elif [ -n "${KOSH_SIGNING_SEED:-}" ]; then
+  # The same seed always derives the same key (scripts/signing-key-from-seed.mjs), so every APK installs
+  # over the previous one, whatever happens to the build machine or its cache.
+  SEED_DIR="$(mktemp -d)"
+  node "$ROOT/scripts/signing-key-from-seed.mjs" "$SEED_DIR"
+  openssl pkcs12 -export -inkey "$SEED_DIR/key.pem" -in "$SEED_DIR/cert.pem" -name kosh -out "$SEED_DIR/kosh.p12" -passout pass:kosh-seed-key
+  rm -f "$SEED_DIR/key.pem"
+  export KOSH_KEYSTORE_FILE="$SEED_DIR/kosh.p12" KOSH_KEYSTORE_PASSWORD=kosh-seed-key KOSH_KEY_ALIAS=kosh KOSH_KEY_PASSWORD=kosh-seed-key
+  KEY_SOURCE="seed"
 else
-  # No key supplied: make one on the first build and keep it in the build cache, so later builds share its
-  # signature (Android only installs an update signed with the same key). If Render's build cache is ever
-  # cleared a new key is made — the page shows the key fingerprint, and that one update needs an uninstall.
+  # Neither: keep a generated key in Render's build cache. It usually survives between builds, but a
+  # cleared or failed cache download means a new key (the guard below then stops the publish).
   CACHED_KS="$TOOLS/kosh-build-cache-key.jks"
   if [ ! -f "$CACHED_KS" ]; then
     keytool -genkeypair -keystore "$CACHED_KS" -storetype PKCS12 -alias kosh -keyalg RSA -keysize 2048 \
       -validity 10000 -storepass kosh-cache-key -keypass kosh-cache-key -dname "CN=Kosh, O=Kosh, C=IN" >/dev/null 2>&1
   fi
   export KOSH_KEYSTORE_FILE="$CACHED_KS" KOSH_KEYSTORE_PASSWORD=kosh-cache-key KOSH_KEY_ALIAS=kosh KOSH_KEY_PASSWORD=kosh-cache-key
-  KEY_SOURCE="build-cache key"
+  KEY_SOURCE="build-cache"
+  echo "WARNING: no KOSH_SIGNING_SEED; signing with a key from the build cache, which can change."
 fi
 CERT_SHA="$(keytool -list -v -keystore "$KOSH_KEYSTORE_FILE" -storepass "$KOSH_KEYSTORE_PASSWORD" -alias "$KOSH_KEY_ALIAS" 2>/dev/null \
   | awk -F': ' '/SHA256:/ && !s { s = $2 } END { print s }')"
-echo "versionCode $KOSH_VERSION_CODE, versionName $KOSH_VERSION_NAME, signed with $KEY_SOURCE ($CERT_SHA)"
+echo "versionCode $KOSH_VERSION_CODE, versionName $KOSH_VERSION_NAME, signed with the $KEY_SOURCE key ($CERT_SHA)"
+
+# Never publish an APK that can't update the one people already have installed: compare the key with the
+# live download's. Moving from the build-cache key to a stable one (seed / keystore) is allowed: phones
+# reinstall once. Any other change needs KOSH_ALLOW_NEW_SIGNING_KEY=1 for that build.
+LIVE="$(curl -fsSL --max-time 15 "${RENDER_EXTERNAL_URL:-http://invalid}/version.json" 2>/dev/null || true)"
+LIVE_CERT="$(printf '%s' "$LIVE" | sed -n 's/.*"signingCert":"\([^"]*\)".*/\1/p')"
+LIVE_SOURCE="$(printf '%s' "$LIVE" | sed -n 's/.*"signingSource":"\([^"]*\)".*/\1/p')"
+if [ -n "$LIVE_CERT" ] && [ "$LIVE_CERT" != "$CERT_SHA" ]; then
+  if [ "${LIVE_SOURCE:-build-cache}" = "build-cache" ] && [ "$KEY_SOURCE" != "build-cache" ]; then
+    echo "Signing key changes from the build-cache key to the $KEY_SOURCE key: installed apps need one reinstall."
+  elif [ "${KOSH_ALLOW_NEW_SIGNING_KEY:-}" != "1" ]; then
+    echo "ERROR: this APK would be signed with a different key ($CERT_SHA) than the live one ($LIVE_CERT),"
+    echo "so installed apps could not update. Restore the previous KOSH_SIGNING_SEED / KOSH_KEYSTORE_* (or set"
+    echo "KOSH_SIGNING_SEED if it isn't), or set KOSH_ALLOW_NEW_SIGNING_KEY=1 for one build to switch on purpose."
+    exit 1
+  fi
+fi
 
 log "Gradle assemble ($VARIANT)"
 cd "$ROOT/apps/web/android"
@@ -106,8 +135,8 @@ BUILT="$(date -u '+%Y-%m-%d %H:%M UTC')"
 COMMIT="${RENDER_GIT_COMMIT:-$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)}"
 echo "kosh.apk: $SIZE_MB MB, sha256 $SHA"
 
-printf '{"versionCode":%s,"versionName":"%s","variant":"%s","sha256":"%s","sizeMB":%s,"built":"%s","commit":"%s","api":"%s","signingCert":"%s"}\n' \
-  "$KOSH_VERSION_CODE" "$KOSH_VERSION_NAME" "$VARIANT" "$SHA" "$SIZE_MB" "$BUILT" "${COMMIT:0:7}" "$VITE_API_URL" "$CERT_SHA" > "$OUT/version.json"
+printf '{"versionCode":%s,"versionName":"%s","variant":"%s","sha256":"%s","sizeMB":%s,"built":"%s","commit":"%s","api":"%s","signingCert":"%s","signingSource":"%s"}\n' \
+  "$KOSH_VERSION_CODE" "$KOSH_VERSION_NAME" "$VARIANT" "$SHA" "$SIZE_MB" "$BUILT" "${COMMIT:0:7}" "$VITE_API_URL" "$CERT_SHA" "$KEY_SOURCE" > "$OUT/version.json"
 
 cat > "$OUT/index.html" <<HTML
 <!doctype html>
