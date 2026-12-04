@@ -255,7 +255,10 @@ export function Settings() {
             <Avatar name={user.name} src={user.avatarUrl} size={48} />
             <div>
               <div className="text-[15px] font-semibold">{user.name}</div>
-              <div className="text-[13px] text-muted">@{user.login} · signed in with GitHub</div>
+              <div className="text-[13px] text-muted">
+                {user.authProvider === "github" ? `@${user.login}` : (user.email ?? user.login)} · signed in with{" "}
+                {user.authProvider === "github" ? "GitHub" : user.authProvider === "password" ? "email" : "a dev login"}
+              </div>
             </div>
           </div>
         </SectionCard>
