@@ -61,6 +61,14 @@ export interface StorageObjectDoc {
   refCount: number;
   createdAt: string;
 }
+/** A signed-out session token (by its `jti`), kept only until the token would have expired anyway.
+ *  Session tokens are stateless JWTs, so without this a copy of one stayed valid after logout. */
+export interface RevokedSessionDoc {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+}
 export interface UploadSessionDoc {
   id: string;
   userId: string;
@@ -132,6 +140,7 @@ export interface Store {
   uploadSessions: Coll<UploadSessionDoc>;
   driveAccounts: Coll<DriveAccountDoc>;
   driveUploads: Coll<DriveUploadDoc>;
+  revokedSessions: Coll<RevokedSessionDoc>;
   ping(): Promise<boolean>;
   close(): Promise<void>;
 }

@@ -137,6 +137,8 @@ export async function createMongoStore(uri: string): Promise<Store> {
     uploadSessions: mongoose.model("UploadSession", flexSchema((s) => s.index({ expiresAt: 1 }))),
     driveAccounts: mongoose.model("DriveAccount", flexSchema((s) => s.index({ userId: 1, googleSub: 1 }, { unique: true }))),
     driveUploads: mongoose.model("DriveUpload", flexSchema((s) => s.index({ userId: 1, createdAt: -1 }))),
+    // Looked up by _id (the token's jti) on every authenticated request; userId for account purges.
+    revokedSessions: mongoose.model("RevokedSession", flexSchema((s) => s.index({ userId: 1 }))),
   };
 
   // Reconcile indexes on already-deployed collections. createIndex won't ALTER an existing index,
@@ -158,6 +160,7 @@ export async function createMongoStore(uri: string): Promise<Store> {
     uploadSessions: mongoColl(models.uploadSessions),
     driveAccounts: mongoColl(models.driveAccounts),
     driveUploads: mongoColl(models.driveUploads),
+    revokedSessions: mongoColl(models.revokedSessions),
     async ping() {
       await mongoose.connection.db?.admin().ping();
       return true;

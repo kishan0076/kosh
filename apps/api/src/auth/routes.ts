@@ -12,6 +12,7 @@ import { deleteVaultBlob } from "../vault/storage.js";
 import { isProviderId } from "../integrations/aiProviders.js";
 import { githubGrantPatch } from "../integrations/githubToken.js";
 import { SESSION_COOKIE, signSession, signState, verifyState } from "./jwt.js";
+import { revokeSession } from "./revocation.js";
 import { generateApiKey } from "./apikey.js";
 
 export const authRouter: Router = Router();
@@ -178,10 +179,18 @@ authRouter.get(
   }),
 );
 
-authRouter.post("/auth/logout", (_req, res) => {
-  res.clearCookie(SESSION_COOKIE, { path: "/" });
-  res.json({ ok: true });
-});
+/** Sign out: revoke the session token this request carries (the app's Bearer token or the web cookie) so a
+ *  copy of it stops working, then clear the cookie. Always answers ok — signing out can't fail for the user. */
+authRouter.post(
+  "/auth/logout",
+  ah(async (req, res) => {
+    const bearer = req.header("authorization")?.match(/^Bearer\s+(.+)$/)?.[1]?.trim();
+    const tokens = [bearer && !bearer.startsWith("ksh_") ? bearer : undefined, req.cookies?.[SESSION_COOKIE] as string | undefined];
+    for (const token of tokens) if (token) await revokeSession(token).catch(() => {});
+    res.clearCookie(SESSION_COOKIE, { path: "/" });
+    res.json({ ok: true });
+  }),
+);
 
 /* ── Native (mobile) auth ───────────────────────────────────────
  * The OAuth login runs in the system browser and lands back in the app via kosh://auth?code=…; the app
@@ -234,7 +243,7 @@ async function activeAdminCount(): Promise<number> {
  *  the manifest is removed here. */
 async function purgeUserData(uid: string): Promise<void> {
   const store = getStore();
-  const colls = [store.items, store.skills, store.collections, store.contextPacks, store.rules, store.apiKeys, store.storageObjects, store.uploadSessions, store.driveAccounts, store.driveUploads];
+  const colls = [store.items, store.skills, store.collections, store.contextPacks, store.rules, store.apiKeys, store.storageObjects, store.uploadSessions, store.driveAccounts, store.driveUploads, store.revokedSessions];
   for (const coll of colls) {
     const docs = await coll.find({ userId: uid });
     for (const d of docs) await coll.deleteById(d.id);

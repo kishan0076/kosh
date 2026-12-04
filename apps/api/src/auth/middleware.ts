@@ -1,9 +1,17 @@
 import type { NextFunction, Request, Response } from "express";
 import { getStore, type ServerUser } from "../db/index.js";
 import { unauthorized, forbidden } from "../errors.js";
-import { SESSION_COOKIE, verifySession } from "./jwt.js";
+import { SESSION_COOKIE, sessionClaims } from "./jwt.js";
+import { isSessionRevoked } from "./revocation.js";
 import { hashApiKey } from "./apikey.js";
 import { isAdmin } from "./users.js";
+
+/** A session token's user id, or null when the token is invalid, expired or signed out (revoked). */
+async function sessionUser(token: string): Promise<string | null> {
+  const claims = await sessionClaims(token);
+  if (!claims || (await isSessionRevoked(claims.jti))) return null;
+  return claims.uid;
+}
 
 /** Attach req.userId from a Bearer API key, a Bearer SESSION token, or the session cookie (best-effort).
  *  The Bearer session path exists for the native mobile app (Capacitor): a WebView on
@@ -30,8 +38,8 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
         // unhandled rejection (which crashes the process on Node's default), so swallow it explicitly.
         void getStore().apiKeys.updateById(record.id, { lastUsedAt: new Date().toISOString() }).catch(() => {});
       } else {
-        // Not an API key — maybe a session JWT (mobile). verifySession refuses purpose-scoped tokens.
-        const sid = key.startsWith("ksh_") ? null : await verifySession(key);
+        // Not an API key — maybe a session JWT (mobile). sessionClaims refuses purpose-scoped tokens.
+        const sid = key.startsWith("ksh_") ? null : await sessionUser(key);
         if (sid) {
           uid = sid;
           scopes = ["read", "write"];
@@ -42,7 +50,7 @@ export async function attachUser(req: Request, _res: Response, next: NextFunctio
     if (!uid) {
       const token = req.cookies?.[SESSION_COOKIE];
       if (token) {
-        const sid = await verifySession(token);
+        const sid = await sessionUser(token);
         if (sid) {
           uid = sid;
           scopes = ["read", "write"];

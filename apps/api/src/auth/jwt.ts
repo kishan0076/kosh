@@ -1,27 +1,45 @@
+import { randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { config } from "../config.js";
 
 const secret = new TextEncoder().encode(config.jwtSecret);
 const ALG = "HS256";
 
+/** Each session gets its own id (`jti`), so logging out can revoke exactly that token (auth/revocation.ts)
+ *  without signing the user out of their other devices. */
 export async function signSession(userId: string): Promise<string> {
   return new SignJWT({ uid: userId, typ: "session" })
     .setProtectedHeader({ alg: ALG })
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime("30d")
     .sign(secret);
 }
 
-export async function verifySession(token: string): Promise<string | null> {
+export interface SessionClaims {
+  uid: string;
+  /** Absent on tokens minted before revocation existed; those simply lapse at their 30-day expiry. */
+  jti?: string;
+  /** Expiry, in seconds since the epoch. */
+  exp?: number;
+}
+
+/** Signature, expiry and token type only — revocation is checked by the caller (auth/middleware.ts). */
+export async function sessionClaims(token: string): Promise<SessionClaims | null> {
   try {
     const { payload } = await jwtVerify(token, secret, { algorithms: [ALG] });
     // Token-type isolation: a purpose-scoped token (e.g. an OAuth `state`, which is deliberately
     // placed in a URL) must NEVER be promotable to a session credential. Only accept session tokens.
     if (payload.purpose !== undefined) return null;
-    return typeof payload.uid === "string" ? payload.uid : null;
+    if (typeof payload.uid !== "string") return null;
+    return { uid: payload.uid, jti: typeof payload.jti === "string" ? payload.jti : undefined, exp: payload.exp };
   } catch {
     return null;
   }
+}
+
+export async function verifySession(token: string): Promise<string | null> {
+  return (await sessionClaims(token))?.uid ?? null;
 }
 
 export const SESSION_COOKIE = "kosh_session";

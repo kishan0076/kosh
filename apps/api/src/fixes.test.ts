@@ -117,3 +117,33 @@ describe("GitHub rate limits", () => {
     expect(after?.title).toBe("octo/repo");
   });
 });
+
+describe("signing out", () => {
+  it("revokes that session token, but leaves the user's other sessions signed in", async () => {
+    const { app, token } = await boot();
+    const me = (t: string) => request(app).get("/api/me").set("Authorization", `Bearer ${t}`);
+    // A second device: sign in again with the same account.
+    const other = await request(app).post("/api/auth/password").send({ email: "owner@example.com", password: "Correct-Horse-9-battery", client: "mobile" });
+    expect(other.status).toBe(200);
+    const otherToken = other.body.token as string;
+    expect(otherToken).not.toBe(token);
+
+    expect((await me(token)).status).toBe(200);
+    expect((await request(app).post("/api/auth/logout").set("Authorization", `Bearer ${token}`)).status).toBe(200);
+    expect((await me(token)).status).toBe(401); // a copy of the signed-out token no longer works
+    expect((await me(otherToken)).status).toBe(200); // the other device is untouched
+
+    // Signing in again afterwards works as normal.
+    const again = await request(app).post("/api/auth/password").send({ email: "owner@example.com", password: "Correct-Horse-9-battery", client: "mobile" });
+    expect((await me(again.body.token as string)).status).toBe(200);
+  });
+
+  it("revokes the web cookie's session too", async () => {
+    const { app } = await boot();
+    const login = await request(app).post("/api/auth/password").send({ email: "owner@example.com", password: "Correct-Horse-9-battery" });
+    const cookie = ([] as string[]).concat(login.headers["set-cookie"] ?? []).find((c) => c.startsWith("kosh_session="))!.split(";")[0]!;
+    expect((await request(app).get("/api/me").set("Cookie", cookie)).status).toBe(200);
+    await request(app).post("/api/auth/logout").set("Cookie", cookie);
+    expect((await request(app).get("/api/me").set("Cookie", cookie)).status).toBe(401); // replaying the old cookie fails
+  });
+});
