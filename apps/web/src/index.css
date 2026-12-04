@@ -480,10 +480,12 @@ html[data-tabbar] .fixed.inset-x-0.bottom-0 {
 
 /* ── Phone input safety net (deliberately outside @layer so it beats any per-site font-size) ───────
    iOS Safari zooms the viewport into any focused field smaller than 16px and leaves it zoomed after
-   blur. The Input/Textarea primitives already use text-base on phones; this catches the raw fields. */
+   blur. The Input/Textarea primitives already use text-base on phones; this catches the raw fields.
+   Fields deliberately set above 16px (an inline-editable title, e.g. the pack name) are left alone:
+   `1em` here is the PARENT's size, so the rule would otherwise shrink a 24px title to 16px. */
 @media (max-width: 639px) and (pointer: coarse) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
-  textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]),
+  textarea:not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]),
   select {
     font-size: max(16px, 1em) !important;
   }

@@ -96,10 +96,10 @@ export function SearchPage() {
             onChange={(e) => setQ(e.target.value)}
             placeholder={mode === "search" ? "Search your vault… (try tag:pdf, kind:skill, is:pinned)" : "Ask anything about what you've saved…"}
             aria-label={mode === "search" ? "Search" : "Ask a question"}
-            className="h-11 w-full pl-9 pr-9 sm:text-[14px]"
+            className="h-11 w-full pl-9 pr-10 sm:text-[14px]"
           />
           {q && (
-            <button type="button" onClick={() => { setQ(""); inputRef.current?.focus(); }} aria-label="Clear" className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
+            <button type="button" onClick={() => { setQ(""); inputRef.current?.focus(); }} aria-label="Clear" className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
               <X size={15} />
             </button>
           )}

@@ -322,7 +322,7 @@ export function PackDetail() {
               onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== pack.name) void applyPatch({ name: v }); else e.target.value = pack.name; }}
               onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { (e.target as HTMLInputElement).value = pack.name; (e.target as HTMLInputElement).blur(); } }}
               aria-label="Pack name"
-              className="w-full rounded-md bg-transparent font-display text-2xl font-semibold leading-tight outline-none hover:bg-surface-2 focus:bg-surface-2 focus:ring-focus"
+              className="w-full rounded-md bg-transparent py-0.5 font-display text-2xl font-semibold leading-tight outline-none hover:bg-surface-2 focus:bg-surface-2 focus:ring-focus"
             />
             <div className="mt-0.5 flex items-center gap-2 text-sm text-muted">
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular">v{pack.version}</span>
@@ -401,19 +401,22 @@ export function PackDetail() {
         </div>
         <div className="overflow-hidden rounded-[var(--radius-card)] border border-border">
           {versions.map((v, i) => (
-            <div key={v.version} className={cn("flex items-center gap-3 bg-surface px-3 py-2.5", i > 0 && "border-t border-border")}>
-              <span className="w-12 shrink-0 text-[13px] font-semibold tabular">v{v.version}</span>
+            // Tighter on phones (gap-2, px-2.5, a narrower version column) so a row fits at 320px without the
+            // icon buttons shrinking below a usable tap size; the status pill gives way first if anything must.
+            <div key={v.version} className={cn("flex items-center gap-2 bg-surface px-2.5 py-2.5 sm:gap-3 sm:px-3", i > 0 && "border-t border-border")}>
+              <span className="min-w-8 shrink-0 text-[13px] font-semibold tabular sm:w-12">v{v.version}</span>
               {v.current ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary"><Pin size={11} /> current</span>
+                <span className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary"><Pin size={11} className="shrink-0" /> current</span>
               ) : (
-                <span className="text-[11px] text-faint">pinnable</span>
+                <span className="min-w-0 truncate text-[11px] text-faint">pinnable</span>
               )}
               <span className="ml-auto shrink-0 text-[12px] text-muted">{v.itemCount} item{v.itemCount === 1 ? "" : "s"}</span>
               <span className="hidden shrink-0 text-[11.5px] text-faint sm:inline">{ago(v.createdAt)}</span>
-              <Button variant="ghost" size="icon-sm" aria-label={`Preview v${v.version}`} onClick={() => setPreview({ version: v.version })}><FileText size={15} /></Button>
+              <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`Preview v${v.version}`} onClick={() => setPreview({ version: v.version })}><FileText size={15} /></Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className="shrink-0"
                 aria-label={`Copy load call for v${v.version}`}
                 onClick={() => {
                   navigator.clipboard?.writeText(`load_context_pack({ name: ${JSON.stringify(pack.name)}, version: ${v.version} })`)
@@ -462,7 +465,11 @@ export function PackDetail() {
 
 function BackLink() {
   return (
-    <Link to="/packs" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-foreground">
+    // Same 40px-tall target as the collections page's back link (it was a 20px strip of text on a phone).
+    <Link
+      to="/packs"
+      className="-ml-2 mb-2 inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-[13px] text-muted hover:bg-surface-2 hover:text-foreground pressable"
+    >
       <ArrowLeft size={15} /> All packs
     </Link>
   );
