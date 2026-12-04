@@ -20,9 +20,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          react: ["react", "react-dom", "react-router-dom"],
+          react: ["react", "react/jsx-runtime", "react-dom", "react-router-dom"],
           motion: ["motion"],
-          markdown: ["react-markdown", "remark-gfm", "rehype-sanitize"],
+          // No hand-made markdown chunk: it claimed react/jsx-runtime as one of its dependencies, so every
+          // component's JSX imported it and ~160 KB of markdown code loaded at startup. The renderer is only
+          // reached through a dynamic import (components/markdown.tsx), so it splits off on its own.
         },
       },
     },

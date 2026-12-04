@@ -7,6 +7,7 @@ import { initTheme } from "@/lib/theme";
 import { isNative } from "@/lib/native";
 import { installNativeApiAuth } from "@/lib/apiAuth";
 import { lazyPage, preloadPages } from "@/lib/lazyPage";
+import { preloadMarkdown } from "@/components/markdown";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/layout/AppShell";
 // Everyday screens ship in the main chunk (instant on launch and on the bottom tabs)…
@@ -47,7 +48,8 @@ initTheme();
 installNativeApiAuth();
 
 // Most-visited first, so the pages a user is likeliest to open next are warm soonest.
-preloadPages([Skills, Prompts, SearchPage, Collections, Settings, Packs, Digest, Trash, SkillEditor, Registry, Security, Automations, Bulk, GithubV2, DriveV2, Drive, Vault, Admin, Share]);
+// The markdown renderer goes first: the item detail panel (opened from Home, Library and Inbox) needs it.
+preloadPages([{ preload: preloadMarkdown }, Skills, Prompts, SearchPage, Collections, Settings, Packs, Digest, Trash, SkillEditor, Registry, Security, Automations, Bulk, GithubV2, DriveV2, Drive, Vault, Admin, Share]);
 
 // Register the PWA service worker (share target, installability, light offline shell). Not inside the
 // native app: the bundle is served from a custom scheme where service workers aren't supported (iOS).
