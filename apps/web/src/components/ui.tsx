@@ -42,7 +42,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       aria-busy={loading || undefined}
       disabled={disabled || loading}
       className={cn(
-        "relative inline-flex items-center justify-center font-medium select-none",
+        // nowrap: a label never breaks over two lines inside its button; rows of buttons wrap instead.
+        "relative inline-flex items-center justify-center whitespace-nowrap font-medium select-none",
         "transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out",
         "motion-safe:active:scale-[0.97]",
         "disabled:opacity-50 disabled:pointer-events-none",

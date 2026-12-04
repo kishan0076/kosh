@@ -331,11 +331,13 @@ export function PackDetail() {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        {/* Wraps as a row of whole buttons on a phone ("Preview context" shortens to "Preview") instead of
+            breaking each label over two lines. */}
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setShareOpen(true)}>
             {pack.public ? <Globe size={15} className="text-ok" /> : <Share2 size={15} />} {pack.public ? "Shared" : "Share"}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setPreview({})}><FileText size={15} /> Preview context</Button>
+          <Button variant="outline" size="sm" onClick={() => setPreview({})}><FileText size={15} /> Preview<span className="hidden sm:inline"> context</span></Button>
           <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}><Plus size={15} /> Add items</Button>
         </div>
       </div>
