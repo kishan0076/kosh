@@ -252,7 +252,8 @@ function Overview({ breakdown, reclaimable, dupCount, fileCount, quota, onSeeDup
             <div className="flex h-3 w-full overflow-hidden rounded-full bg-surface-3">
               {rows.map((r) => <div key={r.bucket} className={cn("h-full", BUCKET_META[r.bucket].bar)} style={{ width: `${(r.bytes / total) * 100}%` }} title={`${BUCKET_META[r.bucket].label}: ${formatBytes(r.bytes)}`} />)}
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {/* One column on the narrowest phones: two columns there cut each label to a few letters ("Archi…"). */}
+            <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
               {rows.map((r) => (
                 <div key={r.bucket} className="flex items-center gap-2 text-[12.5px]">
                   <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", BUCKET_META[r.bucket].bar)} />

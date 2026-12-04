@@ -704,8 +704,12 @@ function ListTab({ repo, tab }: { repo: RepoDetail; tab: Exclude<Tab, "overview"
       {tab === "branches" && (rows as BranchLite[]).map((b) => (
         <div key={b.name} className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0">
           <GitBranch size={15} className="shrink-0 text-muted" />
-          <span className="flex min-w-0 flex-1 items-center gap-2 font-mono text-[13px]"><span className="min-w-0 truncate">{b.name}</span>{b.name === repo.defaultBranch && <Badge tone="primary" className="font-sans">default</Badge>}</span>
-          {b.protected && <Badge className="shrink-0">protected</Badge>}
+          {/* The badges wrap under the name on a narrow phone instead of squeezing a short name like "main" to "m…". */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[13px]">
+            <span className="min-w-0 max-w-full truncate">{b.name}</span>
+            {b.name === repo.defaultBranch && <Badge tone="primary" className="font-sans">default</Badge>}
+            {b.protected && <Badge className="font-sans">protected</Badge>}
+          </span>
           <span className="shrink-0 font-mono text-[11.5px] text-faint">{b.commitSha.slice(0, 7)}</span>
         </div>
       ))}
