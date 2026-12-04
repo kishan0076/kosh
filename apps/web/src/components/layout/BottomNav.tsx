@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { Home, Inbox, LibraryBig, Menu as MenuIcon, Plus, type LucideIcon } from "lucide-react";
@@ -41,6 +41,10 @@ function isTextField(el: Element | null): boolean {
   return (el as HTMLElement).isContentEditable === true;
 }
 
+/** A field inside a dialog or sheet: the overlay already covers the bar, so it needn't step aside — hiding it
+ *  would only re-lay-out the whole shell under the overlay (the costly part of opening the search palette). */
+const inOverlay = (el: Element | null) => !!el?.closest('[role="dialog"]');
+
 /** True while a text field is focused on a touch device (the on-screen keyboard is up). */
 function useTyping(): boolean {
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -51,10 +55,10 @@ function useTyping(): boolean {
       return;
     }
     const onIn = (e: FocusEvent) => {
-      if (isTextField(e.target as Element)) setTyping(true);
+      if (isTextField(e.target as Element) && !inOverlay(e.target as Element)) setTyping(true);
     };
     // Focus may be hopping between two fields; read where it landed after the event settles.
-    const onOut = () => requestAnimationFrame(() => setTyping(isTextField(document.activeElement)));
+    const onOut = () => requestAnimationFrame(() => setTyping(isTextField(document.activeElement) && !inOverlay(document.activeElement)));
     document.addEventListener("focusin", onIn);
     document.addEventListener("focusout", onOut);
     return () => {
@@ -68,11 +72,11 @@ function useTyping(): boolean {
 export function BottomNav({ onOpenMenu, menuOpen }: { onOpenMenu: () => void; menuOpen: boolean }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const items = useData((s) => s.items);
+  // Subscribe to the count, not the item list: every saved or enriched item would otherwise re-render the bar.
+  const inboxCount = useData((s) => inbox(s.items).length);
   const fits = useMediaQuery(TABBAR_QUERY);
   const typing = useTyping();
   const active = fits && !TASK_ROUTES.some((r) => r.test(pathname));
-  const inboxCount = inbox(items).length;
   const elsewhere = !TAB_ROUTES.some((r) => r.test(pathname));
 
   useEffect(() => {
@@ -153,7 +157,10 @@ function Tab({ to, end, icon, label, badge, alsoActive }: { to: string; end?: bo
   );
 }
 
-function TabIcon({ icon: Icon, active, badge }: { icon: LucideIcon; active: boolean; badge?: number }) {
+/** Memoised: the active icon holds the shared-layout pill, and every re-render of it makes motion re-measure
+ *  the page's layout. Without memo, focusing a text field (the bar hides for the keyboard) or any bar
+ *  re-render forced a full-page reflow — ~60 ms on a mid-range phone, e.g. when the search palette opened. */
+const TabIcon = memo(function TabIcon({ icon: Icon, active, badge }: { icon: LucideIcon; active: boolean; badge?: number }) {
   return (
     <span className="relative grid h-7 w-14 place-items-center">
       {active && (
@@ -169,4 +176,4 @@ function TabIcon({ icon: Icon, active, badge }: { icon: LucideIcon; active: bool
       ) : null}
     </span>
   );
-}
+});

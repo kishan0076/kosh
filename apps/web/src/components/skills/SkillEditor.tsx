@@ -102,13 +102,13 @@ export function SkillEditor() {
   };
 
   const saveLabel = existing ? "Save new version" : "Save skill";
-  const actions = (
+  const actions = (label: string) => (
     <>
       <Button variant="ghost" onClick={() => navigate("/skills")}>
         Cancel
       </Button>
       <Button variant="primary" onClick={save} disabled={!lint.ok}>
-        {saveLabel}
+        {label}
       </Button>
     </>
   );
@@ -120,7 +120,7 @@ export function SkillEditor() {
         subtitle={existing ? `Saves version ${existing.latest + 1}` : "Author a SKILL.md — it's linted and security-scanned live."}
         icon={Blocks}
         // Under lg the same actions live in the sticky bar at the bottom (reachable with the keyboard open).
-        actions={<div className="hidden items-center gap-2 lg:flex">{actions}</div>}
+        actions={<div className="hidden items-center gap-2 lg:flex">{actions(saveLabel)}</div>}
       />
 
       <div className="grid gap-5 lg:grid-cols-[1.7fr_1fr]">
@@ -242,11 +242,14 @@ export function SkillEditor() {
 
       {/* Phone/tablet action bar: sticks to the bottom of the scroll container, clears the home
           indicator, and always says why Save is off. */}
-      <div ref={barRef} className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-border bg-surface/90 px-4 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] backdrop-blur sm:-mx-5 sm:px-5 lg:hidden">
+      {/* -mb-8 cancels the page's bottom padding (pb-2 here + the shell's py-6), so at the end of the
+          scroll the bar sits on the bottom edge instead of floating over an empty strip. */}
+      <div ref={barRef} className="sticky bottom-0 z-10 -mx-4 -mb-8 mt-6 flex items-center justify-between gap-3 border-t border-border bg-surface/90 px-4 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] backdrop-blur sm:-mx-5 sm:px-5 lg:hidden">
         <p className="min-w-0 truncate text-[12.5px] text-muted">
           {lint.ok ? (existing ? `Saves version ${existing.latest + 1}` : "Ready to save") : `Fix ${plural(nErrors, "error")} to save`}
         </p>
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+        {/* The status already says "Saves version N", so the button can stay short enough for one line. */}
+        <div className="flex shrink-0 items-center gap-2">{actions(existing ? "Save" : saveLabel)}</div>
       </div>
     </div>
   );

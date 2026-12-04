@@ -44,7 +44,6 @@ export function AppShell() {
   const navigate = useNavigate();
   const setPalette = useUi((s) => s.setPalette);
   const setHelp = useUi((s) => s.setHelp);
-  const paletteOpen = useUi((s) => s.paletteOpen);
   const initBackend = useData((s) => s.initBackend);
   const hydrated = useData((s) => s.hydrated);
   const backendError = useData((s) => s.backendError);
@@ -162,7 +161,9 @@ export function AppShell() {
       const typing = tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable;
       if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setPalette(!paletteOpen);
+        // Read the store here rather than subscribing: a subscription re-rendered the whole shell (tab bar
+        // included, whose shared pill then re-measured the page) every time the palette opened or closed.
+        setPalette(!useUi.getState().paletteOpen);
       }
       if (e.key === "?" && !typing) {
         e.preventDefault();
@@ -171,7 +172,7 @@ export function AppShell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setPalette, setHelp, paletteOpen]);
+  }, [setPalette, setHelp]);
 
   if (needsLogin) return <LoginScreen />;
 

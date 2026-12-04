@@ -95,7 +95,8 @@ export function Admin() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    // No padding of its own: the shell already gives every page its gutter (this doubled it on phones).
+    <div className="mx-auto max-w-4xl">
       <header className="mb-6 flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-soft text-primary">
           <UsersIcon size={20} />
@@ -157,7 +158,9 @@ export function Admin() {
             <div key={u.id}>
               {i > 0 && <Divider />}
               <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
+                {/* basis-48: on a phone the role / disable / delete controls wrap under the name instead of
+                    squeezing it down to a single letter. */}
+                <div className="min-w-0 flex-1 basis-48">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-[14px] font-medium">{u.name || u.email || u.login}</span>
                     {u.role === "admin" && (

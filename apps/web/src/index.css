@@ -489,6 +489,18 @@ html[data-tabbar] .fixed.inset-x-0.bottom-0 {
   }
 }
 
+/* ── Touch screens: no blur behind full-screen scrims ─────────────────────────────────────────────
+   A backdrop-filter on a layer that covers the whole screen makes the GPU re-blur the entire page on
+   every frame the scrim fades in or the page behind moves — the costliest paint in the app, and what
+   stuttered opening sheets, dialogs and the palette on budget phones. The dimming stays; only the 1–2px
+   blur goes. (Outside @layer so it beats the utilities.) */
+@media (pointer: coarse) {
+  .fixed.inset-0[class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* ── cmdk command palette ─────────────────────────────────────── */
 .cmdk-item {
   display: flex;
