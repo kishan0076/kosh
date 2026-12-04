@@ -53,6 +53,8 @@ async function computePatch(item: ServerItem, token: string | null): Promise<Par
       return { status: "ready", lastCheckedAt: nowIso(), github: item.github ? { ...item.github, watch: item.github.watch ? { ...item.github.watch, lastCheckedAt: nowIso() } : undefined } : undefined };
     }
     if (!r.ok) {
+      // Rate-limited or unreachable API: the repo may be fine, so describe it from its public page.
+      if ("unavailable" in r && r.unavailable) return describeFromPage(item, url, { title: `${repo.owner}/${repo.repo}`, siteName: "GitHub" });
       return { status: "dead", title: item.title ?? `${repo.owner}/${repo.repo}`, meta: { siteName: "GitHub" } };
     }
     if (r.data.budget) await getStore().users.updateById(item.userId, { githubBudget: r.data.budget });
@@ -91,8 +93,13 @@ async function computePatch(item: ServerItem, token: string | null): Promise<Par
     };
   }
 
-  // Everything else → one fetch, then Open Graph metadata + a readable archive snapshot from the same HTML
-  // (anti-link-rot: the saved copy survives even if the page later 404s or changes).
+  // Everything else → one fetch of the page itself.
+  return describeFromPage(item, url);
+}
+
+/** One fetch, then Open Graph metadata + a readable archive snapshot from the same HTML (anti-link-rot: the
+ *  saved copy survives even if the page later 404s or changes). `fixed` pins the title / site name. */
+async function describeFromPage(item: ServerItem, url: string, fixed: { title?: string; siteName?: string } = {}): Promise<Partial<Item>> {
   try {
     const { body, url: finalUrl } = await safeFetch(url, { maxBytes: 2_000_000, timeoutMs: 10_000 });
     const og = parseOpenGraph(body, finalUrl);
@@ -100,15 +107,15 @@ async function computePatch(item: ServerItem, token: string | null): Promise<Par
     const ai = await summarizeForUser(item.userId, { title: og.title, url, text: og.description || og.title || "", existingTags: item.tags });
     return {
       status: "ready",
-      title: og.title ?? item.title ?? siteNameFromUrl(url),
+      title: fixed.title ?? og.title ?? item.title ?? siteNameFromUrl(url),
       description: og.description ?? item.description,
-      meta: { siteName: og.siteName ?? siteNameFromUrl(url), image: og.image },
+      meta: { siteName: fixed.siteName ?? og.siteName ?? siteNameFromUrl(url), image: og.image },
       archive,
       ai: ai ?? undefined,
     };
   } catch (err) {
     logger.warn({ err, url }, "enrich fetch failed");
-    return { status: "ready", title: item.title ?? siteNameFromUrl(url), meta: { siteName: siteNameFromUrl(url) } };
+    return { status: "ready", title: fixed.title ?? item.title ?? siteNameFromUrl(url), meta: { siteName: fixed.siteName ?? siteNameFromUrl(url) } };
   }
 }
 

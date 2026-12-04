@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { SOURCE_PRIORITY, classifyLink, normalizeUrl, parseGithubRepo, type FoundVia, type Item, type ItemSource } from "@kosh/shared";
 import { getStore, type ServerItem } from "../db/index.js";
+import { badRequest } from "../errors.js";
 import { publish } from "../events.js";
 import { enqueue } from "./queue.js";
 import { enrichItem } from "./enrich.js";
@@ -51,7 +52,13 @@ export interface IngestOpts {
  *  The card is saved before any enrichment runs; nothing downstream blocks the save. */
 export async function ingest(userId: string, rawUrl: string, opts: IngestOpts = {}): Promise<{ item: ServerItem; duplicate: boolean }> {
   const store = getStore();
-  const url = normalizeUrl(rawUrl);
+  let url: string;
+  try {
+    url = normalizeUrl(rawUrl);
+  } catch {
+    // Free text that isn't a link (a note, a typo) — the caller's mistake, not a server error.
+    throw badRequest("BAD_URL", "That doesn't look like a link. Paste a full web address, like https://example.com.");
+  }
   const urlHash = sha1(url);
 
   // Dedup against ALL of the user's items with this urlHash, including trashed ones: soft delete keeps the

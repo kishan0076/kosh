@@ -6,8 +6,29 @@ import { logger } from "../logger.js";
 const SKILL_ENTRY = /(^|\/)SKILL\.md$/i;
 const CONFIG_FILES = [/^CLAUDE\.md$/, /^AGENTS\.md$/, /^\.cursorrules$/, /^\.cursor\/rules\/.+/, /^\.mcp\.json$/, /^\.claude\/settings\.json$/];
 
+/** Longest rate-limit wait (seconds) worth sitting through before retrying once. */
+const MAX_RATE_LIMIT_WAIT_S = 10;
+
 export function githubClient(token?: string | null): Octokit {
-  return new Octokit({ auth: token ?? config.github.token ?? undefined });
+  return new Octokit({
+    auth: token ?? config.github.token ?? undefined,
+    // octokit's default handlers wait out the whole rate-limit window — up to an hour — before their one
+    // retry, so a save or a request sat stuck that long. Without a token the API allows 60 calls an hour per
+    // IP, and hosting IPs are shared, so that window is often closed: retry once only when the wait is
+    // short, otherwise fail now and let the caller degrade.
+    throttle: {
+      onRateLimit: (retryAfter: number, _options: unknown, _octokit: unknown, retryCount: number) => retryCount === 0 && retryAfter <= MAX_RATE_LIMIT_WAIT_S,
+      onSecondaryRateLimit: (retryAfter: number, _options: unknown, _octokit: unknown, retryCount: number) =>
+        retryCount === 0 && retryAfter <= MAX_RATE_LIMIT_WAIT_S,
+    },
+  });
+}
+
+/** A GitHub API refusal because the rate limit is used up (primary or secondary), not because of the repo. */
+export function isGithubRateLimited(err: unknown): boolean {
+  const e = err as { status?: number; message?: string; response?: { headers?: Record<string, string | number | undefined> } };
+  if (e?.status !== 403 && e?.status !== 429) return false;
+  return String(e.response?.headers?.["x-ratelimit-remaining"] ?? "") === "0" || /rate limit/i.test(e.message ?? "");
 }
 
 /* ── OAuth "Connect GitHub" (browser consent → a token we store to manage repos) ─── */
@@ -337,7 +358,7 @@ export async function enrichGithub(
   owner: string,
   repo: string,
   opts: { token?: string | null; prevSkillIndex?: SkillIndexEntry[]; etag?: string } = {},
-): Promise<{ ok: true; data: GithubEnrichment } | { ok: false; dead?: boolean; unchanged?: boolean }> {
+): Promise<{ ok: true; data: GithubEnrichment } | { ok: false; dead?: boolean; unchanged?: boolean; unavailable?: boolean }> {
   const gh = githubClient(opts.token);
   let budget: GithubBudget | undefined;
   try {
@@ -408,8 +429,13 @@ export async function enrichGithub(
   } catch (err: unknown) {
     const status = (err as { status?: number }).status;
     if (status === 304) return { ok: false, unchanged: true };
+    // A used-up rate limit or a GitHub/network outage says nothing about the repo: never call it dead.
+    if (isGithubRateLimited(err)) {
+      logger.warn({ owner, repo }, "github rate limit reached; describing the repo from its page instead");
+      return { ok: false, unavailable: true };
+    }
     if (status === 404 || status === 403 || status === 451) return { ok: false, dead: true };
     logger.warn({ err, owner, repo }, "github enrichment error");
-    return { ok: false, dead: true };
+    return { ok: false, unavailable: true };
   }
 }

@@ -15,6 +15,18 @@ function toClient(c: ServerCollection) {
   return rest;
 }
 
+/** A slug for `name` that none of the user's other collections has. The app opens a collection at
+ *  /collections/<slug>, so two collections with one name (or a name with no Latin letters, which slugifies
+ *  to "") would otherwise share a URL and one of them could never be opened. */
+async function uniqueSlug(uid: string, name: string, exceptId?: string): Promise<string> {
+  const base = slugify(name) || "collection";
+  const taken = new Set((await getStore().collections.find({ userId: uid })).filter((c) => c.id !== exceptId).map((c) => c.slug));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
 /** Lightweight read-only item view for a public collection page (no notes / owner-private fields). */
 function publicItem(it: ServerItem) {
   return { title: it.title ?? it.url ?? "Untitled", kind: it.kind, linkType: it.linkType, url: it.url, tags: it.tags, summary: it.ai?.summary ?? it.description };
@@ -52,7 +64,7 @@ collectionsRouter.post(
     const col = await getStore().collections.create({
       userId: uid,
       name,
-      slug: slugify(name),
+      slug: await uniqueSlug(uid, name),
       order: count + 1,
       color: COLORS[count % COLORS.length],
     } as Omit<ServerCollection, "id">);
@@ -75,7 +87,7 @@ collectionsRouter.patch(
     const patch: Partial<ServerCollection> = {};
     if (body.name) {
       patch.name = body.name;
-      patch.slug = slugify(body.name);
+      patch.slug = await uniqueSlug(uid, body.name, c.id);
     }
     if (body.color) patch.color = body.color;
     const updated = await getStore().collections.updateById(c.id, patch);

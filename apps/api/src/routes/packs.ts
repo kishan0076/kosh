@@ -47,7 +47,10 @@ packsRouter.get(
   ah(async (req, res) => {
     const uid = requireUser(req);
     const packs = await getStore().contextPacks.find({ userId: uid }, { sort: { updatedAt: -1 } });
-    res.json({ packs: packs.map((p) => ({ ...toClient(p), itemCount: p.itemIds.length })) });
+    // Count only items that still exist, as the pack page does: a deleted item stays in itemIds (old
+    // versions may need it) but no longer shows in the pack.
+    const live = new Set((await getStore().items.find({ userId: uid, deletedAt: null })).map((i) => i.id));
+    res.json({ packs: packs.map((p) => ({ ...toClient(p), itemCount: p.itemIds.filter((id) => live.has(id)).length })) });
   }),
 );
 
